@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import { deleteProject, loadProject, saveProject, storageDriver, validId, type ProjectState } from "@/lib/store";
+import { NextResponse, after } from "next/server";
+import { sheetsEnabled, statusChanged, upsertStatus } from "@/lib/sheets";
+import { deleteProject, loadProject, metaOf, saveProject, storageDriver, validId, type ProjectState } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,11 @@ export async function PUT(req: Request, ctx: Ctx) {
     const previous = await loadProject(id).catch(() => null);
     const now = new Date().toISOString();
     const meta = await saveProject({ ...state, id, createdAt: previous?.createdAt ?? state.createdAt ?? now, updatedAt: now });
+    // ⑥ 구글 시트: 시트에 보이는 값이 바뀌었을 때만, 응답을 보낸 뒤에 기록
+    if (sheetsEnabled() && statusChanged(previous ? metaOf(previous) : null, meta)) {
+      const origin = new URL(req.url).origin;
+      after(() => upsertStatus(meta, origin).catch((err) => console.error("[sheets] 작업현황 기록 실패:", err.message)));
+    }
     return NextResponse.json(meta);
   } catch {
     return NextResponse.json({ error: "서버에 저장하지 못했어요." }, { status: 500 });

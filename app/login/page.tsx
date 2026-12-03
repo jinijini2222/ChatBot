@@ -18,7 +18,9 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (res.ok) {
-      window.location.href = "/";
+      // 같은 사이트 안의 주소로만 돌아감 (다른 사이트로 보내는 링크 악용 방지)
+      const next = new URLSearchParams(window.location.search).get("next") ?? "/";
+      window.location.href = /^\/\?project=[a-z0-9-]{6,64}$/.test(next) ? next : "/";
     } else {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       setError(data.error ?? "로그인에 실패했습니다.");

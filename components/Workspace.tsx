@@ -49,12 +49,15 @@ export default function Workspace({
   authEnabled,
   imageSettings,
   storage,
+  sheetUrl = null,
 }: {
   demoMode: boolean;
   authEnabled: boolean;
   imageSettings: ImageSettings;
   /** 서버 저장소: blob(Vercel) · file(로컬 개발) · none(브라우저에만 저장) */
   storage: "blob" | "file" | "none";
+  /** 구글 시트 주소 (연결된 경우) */
+  sheetUrl?: string | null;
 }) {
   const [projectId, setProjectId] = useState("");
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -198,6 +201,18 @@ export default function Workspace({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, cost, busy]);
+
+  // 구글 시트의 "열기" 링크(/?project=작업ID)로 들어오면 그 작업을 엽니다
+  useEffect(() => {
+    if (!loaded || storage === "none") return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("project");
+    if (!id) return;
+    url.searchParams.delete("project");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (id !== projectId) void openProject(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
 
   async function openProject(id: string) {
     if (switching) return;
@@ -708,6 +723,7 @@ export default function Workspace({
           onOpen={(id) => void openProject(id)}
           onNew={() => void startNew()}
           onDeletedCurrent={reset}
+          sheetUrl={sheetUrl}
         />
       )}
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white px-5 py-3">

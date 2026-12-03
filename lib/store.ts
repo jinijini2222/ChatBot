@@ -195,7 +195,7 @@ export async function listProjects(): Promise<ProjectMeta[]> {
 
 /** 작업물만 지웁니다. 이미지는 복제본과 함께 쓸 수 있어 남겨 둡니다. */
 export async function deleteProject(id: string) {
-  await deleteFiles([statePath(id), metaPath(id)]);
+  await deleteFiles([statePath(id), metaPath(id), `projects/${id}/performance.json`]);
 }
 
 // ---------- 이미지 ----------

@@ -197,3 +197,32 @@ test("채널 규격으로 나누기: 섹션 경계 우선 · 긴 섹션은 글�
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x0b, 0xb8, 0x03, 0x0c, 3]);
   expect(jpegSize(jpg)).toEqual({ width: 780, height: 3000 });
 });
+
+test("구글 시트 행: 수식 막기 · 단계 표시 · 열기 링크 · 바뀐 값만 기록 · 전환율", async () => {
+  const { cellText, statusRow, statusChanged, conversion } = await import("@/lib/sheetRows");
+  expect(cellText("=IMPORTXML(\"x\")")).toBe("'=IMPORTXML(\"x\")");
+  expect(cellText("+82 10")).toBe("'+82 10");
+  expect(cellText("보습 크림")).toBe("보습 크림");
+  const meta = {
+    id: "p-abc123",
+    title: "보습 크림",
+    categoryId: "beauty",
+    channelId: "coupang",
+    templateId: "natural",
+    createdAt: "2026-12-03T00:00:00.000Z",
+    updatedAt: "2026-12-03T05:30:00.000Z",
+    steps: { plan: true, copy: true, image: false, review: false },
+    sectionCount: 8,
+    costUsd: 0.4567,
+  };
+  const row = statusRow(meta, "https://app.example.com");
+  expect(row.slice(0, 11)).toEqual(["p-abc123", "보습 크림", "화장품·뷰티", "쿠팡", "natural", "완료", "완료", "", "", 8, 0.46]);
+  expect(row[11]).toBe("2026-12-03 09:00"); // 한국 시간
+  expect(row[13]).toBe('=HYPERLINK("https://app.example.com/?project=p-abc123","열기")');
+  expect(statusChanged(meta, { ...meta, updatedAt: "2026-12-04T00:00:00.000Z" })).toBe(false);
+  expect(statusChanged(meta, { ...meta, costUsd: 0.4512 })).toBe(true);
+  expect(statusChanged(meta, { ...meta, steps: { ...meta.steps, image: true } })).toBe(true);
+  expect(statusChanged(null, meta)).toBe(true);
+  expect(conversion({ views: 1000, orders: 25 })).toBe(2.5);
+  expect(conversion({ views: 0, orders: 3 })).toBeNull();
+});

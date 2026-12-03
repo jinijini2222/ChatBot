@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PerformancePanel from "./PerformancePanel";
 import { getCategory, getChannel } from "@/lib/presets";
 import { getTemplate } from "@/lib/templates";
 
@@ -24,6 +25,8 @@ interface Props {
   onNew: () => void;
   /** 지금 열려 있는 작업을 지웠을 때 (저장하지 않고 새로 시작) */
   onDeletedCurrent: () => void;
+  /** 구글 시트 주소 (연결된 경우) */
+  sheetUrl?: string | null;
 }
 
 function when(iso: string) {
@@ -34,7 +37,8 @@ function when(iso: string) {
   return new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
 }
 
-export default function ProjectList({ currentId, onClose, onOpen, onNew, onDeletedCurrent }: Props) {
+export default function ProjectList({ currentId, onClose, onOpen, onNew, onDeletedCurrent, sheetUrl }: Props) {
+  const [perfId, setPerfId] = useState("");
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -102,6 +106,11 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
       >
         <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-5 py-3">
           <h2 className="font-bold">작업 목록</h2>
+          {sheetUrl && (
+            <a href={sheetUrl} target="_blank" rel="noreferrer" className="text-xs text-emerald-700 underline">
+              구글 시트 열기 ↗
+            </a>
+          )}
           <button
             onClick={() => {
               onNew();
@@ -172,6 +181,13 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                       </button>
                     )}
                     <button
+                      onClick={() => setPerfId((v) => (v === p.id ? "" : p.id))}
+                      aria-expanded={perfId === p.id}
+                      className="rounded-md border border-gray-300 px-2.5 py-1 text-xs hover:bg-gray-50"
+                    >
+                      성과
+                    </button>
+                    <button
                       onClick={() => void duplicate(p.id)}
                       disabled={Boolean(busyId)}
                       className="rounded-md border border-gray-300 px-2.5 py-1 text-xs hover:bg-gray-50 disabled:opacity-40"
@@ -188,6 +204,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                     </button>
                   </div>
                 </div>
+                {perfId === p.id && <PerformancePanel projectId={p.id} sheetsOn={Boolean(sheetUrl)} />}
               </div>
             ))
           )}

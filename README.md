@@ -24,6 +24,7 @@ npm run dev                  # http://localhost:3000
 | `IMAGE_PRICE_USD` | 선택 | 품질별 1장 예상 비용. 예: `low=0.02,medium=0.07,high=0.25` (OpenAI 가격표에 맞게 조정) |
 | `BLOB_READ_WRITE_TOKEN` | 권장 | 작업 서버 저장용. Vercel에서 Blob 저장소를 연결하면 자동으로 들어갑니다. 없으면 브라우저에만 저장(작업 목록 없음). |
 | `CLAUDE_PRICE_USD` | 선택 | Claude 예상 비용 계산용 100만 토큰당 가격. 기본 `input=4,output=20,cacheRead=0.2,cacheWrite=5` |
+| `GOOGLE_SHEET_ID` · `GOOGLE_SERVICE_ACCOUNT_KEY` | 선택 | 구글 시트에 작업현황·성과 기록. [설정 방법](docs/GOOGLE_SHEETS.md) |
 | `IMAGE_MONTHLY_BUDGET_USD` | 선택 | 월 예상 비용 상한(기본 30). 넘으면 생성이 막힙니다. 확실한 상한은 OpenAI 대시보드의 프로젝트 예산 한도로 거세요. |
 
 ## Vercel 배포
@@ -41,7 +42,7 @@ npm run build
 npm test
 ```
 
-API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 30개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
+API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 33개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
 
 ## 문서
 
@@ -64,6 +65,7 @@ app/
   api/images/generate/ GPT Image 생성 (제품 사진 참조 · 제품 DNA 자동 삽입 · 예상 비용)
   api/review/         ⑤ 검수: 카피+이미지 → 섹션별 문제(표시광고·근거·불일치·맞춤법)와 수정안
   api/projects/       작업 목록 · 저장 · 불러오기 · 삭제 · 복제
+  api/projects/[id]/performance/ 작업별 성과 기록 (구글 시트 성과기록 탭에도)
   api/files/          이미지 파일 저장·읽기 (비공개 저장소)
   api/login, logout/  세션 쿠키
 components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·채널 업로드용·PNG·피그마·PSD 내보내기)(세로형 미리보기), Markdown
@@ -82,6 +84,8 @@ lib/
   review.ts           검수 결과 정리 · 수정안 적용/되돌리기 · 완료 판정
   channelSpecs.ts     채널별 업로드 규격(가로·장당 세로·용량) · 긴 페이지 자를 위치 계산
   channelExport.ts    채널 규격 JPG 나누기 · 용량 맞추기 · 업로드 순서 안내
+  sheets.ts           구글 시트 기록 (서비스 계정 인증 · 작업현황 갱신 · 성과 추가)
+  sheetRows.ts        시트 행 만들기 (수식 막기 · 열기 링크)
   psdExport.ts        같은 레이아웃 트리 → PSD (섹션 폴더 · 텍스트 레이어 · 이미지 레이어, ag-psd)
   templates.ts        스타일 템플릿 5종 (색·글자 크기·정렬 값)
   design.ts           기획안+템플릿 → 오토레이아웃 트리 (미리보기·PNG·피그마 공통)
