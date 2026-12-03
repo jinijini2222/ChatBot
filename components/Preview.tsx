@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import DetailPage from "./DetailPage";
+import { buildDesign } from "@/lib/design";
 import { download, downloadZip, nodeToPng, safeName } from "@/lib/exportPng";
+import { buildFigmaFile } from "@/lib/figmaExport";
 import type { Category, Channel } from "@/lib/presets";
 import type { EditablePlan } from "@/lib/schemas";
 import { RECOMMENDED, TEMPLATES, getTemplate, type TemplateId } from "@/lib/templates";
@@ -25,7 +27,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   const [pageHeight, setPageHeight] = useState(0);
   const [editing, setEditing] = useState(true);
   const [ratio, setRatio] = useState(1);
-  const [exporting, setExporting] = useState<"" | "full" | "sections">("");
+  const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma">("");
   const [error, setError] = useState("");
 
   // 화면 폭에 맞춰 줄여 보여줍니다 (실제 크기는 채널 폭 그대로)
@@ -77,6 +79,40 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
       setError(err instanceof Error ? err.message : "PNG를 만들지 못했어요.");
     } finally {
       setExporting("");
+    }
+  }
+
+  async function exportFigma() {
+    if (exporting || !confirmExport()) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setExporting("figma");
+    setError("");
+    try {
+      const file = await buildFigmaFile(buildDesign(plan, category, template, width), {
+        name: `${plan?.productName ?? "상세페이지"} · ${template.label} · ${width}px`,
+        width,
+        template: template.id,
+      });
+      download(new Blob([JSON.stringify(file)], { type: "application/json" }), `${baseName}.figma.json`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "피그마 파일을 만들지 못했어요.");
+    } finally {
+      setExporting("");
+    }
+  }
+
+  async function downloadPlugin() {
+    try {
+      const files = await Promise.all(
+        ["manifest.json", "code.js", "ui.html"].map(async (name) => {
+          const res = await fetch(`/figma-plugin/${name}`);
+          if (!res.ok) throw new Error();
+          return { name: `detail-page-chatbot-figma/${name}`, blob: await res.blob() };
+        }),
+      );
+      await downloadZip(files, "detail-page-chatbot-figma-plugin.zip");
+    } catch {
+      setError("플러그인 파일을 받지 못했어요. 다시 시도해 주세요.");
     }
   }
 
@@ -138,6 +174,19 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
             className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50 disabled:opacity-40"
           >
             {exporting === "sections" ? "저장 중…" : "섹션별 PNG (zip)"}
+          </button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-gray-500">피그마에서 글자·이미지를 고칠 수 있는 파일로 받기</span>
+          <button onClick={() => void downloadPlugin()} className="ml-auto text-gray-500 underline hover:text-gray-800">
+            플러그인 받기
+          </button>
+          <button
+            onClick={() => void exportFigma()}
+            disabled={Boolean(exporting)}
+            className="rounded-lg border border-brand px-3 py-1.5 font-medium text-brand hover:bg-brand-soft disabled:opacity-40"
+          >
+            {exporting === "figma" ? "만드는 중…" : "피그마로 내보내기"}
           </button>
         </div>
         {(needsData > 0 || missingImages > 0) && (

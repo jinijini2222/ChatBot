@@ -43,7 +43,7 @@ app/
   api/images/plan/    기획안+카피 → 섹션별 이미지 기획 (컷 종류 · GPT/드롭샷 프롬프트)
   api/images/generate/ GPT Image 생성 (제품 사진 참조 · 제품 DNA 자동 삽입 · 예상 비용)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), DetailPage(템플릿 적용 상세페이지), Preview(템플릿 선택·PNG 저장)(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·PNG·피그마 내보내기)(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
@@ -57,7 +57,10 @@ lib/
   imagedb.ts          생성 이미지 저장 (브라우저 IndexedDB)
   budget.ts           월별 이미지 예상 비용 합산
   templates.ts        스타일 템플릿 5종 (색·글자 크기·정렬 값)
+  design.ts           기획안+템플릿 → 오토레이아웃 트리 (미리보기·PNG·피그마 공통)
   exportPng.ts        미리보기 → PNG (전체 / 섹션별 zip)
+  figmaExport.ts      레이아웃 트리 + 이미지 → 피그마 플러그인용 .figma.json
+public/figma-plugin/  피그마 플러그인 (설치 방법: docs/FIGMA_PLUGIN.md)
 public/fonts/         Pretendard 글꼴 (SIL OFL 1.1)
   compliance.ts       위험 표현·[자료 필요] 1차 점검
 proxy.ts              로그인 확인 (Next.js 16 proxy)

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8" />
+<style>
+  body { font-family: Pretendard, -apple-system, system-ui, sans-serif; font-size: 12px; color: #1c1f26; margin: 0; padding: 16px; }
+  h1 { font-size: 14px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: #6b7280; line-height: 1.5; }
+  label.drop { display: block; border: 1.5px dashed #c5cad3; border-radius: 10px; padding: 26px 12px; text-align: center; cursor: pointer; }
+  label.drop.over { border-color: #2f5bea; background: #eef2fe; }
+  input { display: none; }
+  #status { margin-top: 12px; min-height: 18px; }
+  .error { color: #dc2626; }
+  .ok { color: #047857; }
+</style>
+<h1>상세페이지 챗봇 가져오기</h1>
+<p>챗봇 미리보기 탭의 <b>피그마로 내보내기</b>로 받은 <b>.json</b> 파일을 선택하세요.</p>
+<label class="drop" id="drop">
+  파일 선택 또는 여기로 끌어다 놓기
+  <input type="file" id="file" accept=".json,application/json" />
+</label>
+<div id="status"></div>
+<script>
+  const status = document.getElementById("status");
+  const drop = document.getElementById("drop");
+  function show(text, cls) { status.textContent = text; status.className = cls || ""; }
+  function read(file) {
+    if (!file) return;
+    show("파일을 읽는 중…");
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result));
+        if (data.kind !== "detail-page-chatbot") throw new Error("상세페이지 챗봇에서 내보낸 파일이 아니에요.");
+        show("피그마에 만드는 중… (이미지가 많으면 몇 초 걸려요)");
+        parent.postMessage({ pluginMessage: { type: "import", data } }, "*");
+      } catch (err) {
+        show(err instanceof SyntaxError ? "JSON 파일을 읽지 못했어요." : err.message, "error");
+      }
+    };
+    reader.readAsText(file);
+  }
+  document.getElementById("file").addEventListener("change", (e) => read(e.target.files[0]));
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); read(e.dataTransfer.files[0]); });
+  onmessage = (e) => {
+    const msg = e.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === "done") show(msg.text, "ok");
+    if (msg.type === "error") show(msg.text, "error");
+  };
+</script>
+</html>
