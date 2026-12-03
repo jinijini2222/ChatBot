@@ -12,6 +12,7 @@ import { clearImages, deleteImage, loadImage, saveImage } from "@/lib/imagedb";
 import type { ImageQuality, ImageSettings } from "@/lib/images";
 import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage } from "@/lib/files";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
+import { RECOMMENDED, type TemplateId } from "@/lib/templates";
 import type { ContextItem, ContextKind, EditablePlan, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
@@ -53,6 +54,7 @@ export default function Workspace({
   const [planning, setPlanning] = useState(false);
   const [writingCopy, setWritingCopy] = useState(false);
   const [planningImages, setPlanningImages] = useState(false);
+  const [templateId, setTemplateId] = useState<TemplateId>(RECOMMENDED.beauty);
   const [spentUsd, setSpentUsd] = useState(0);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
   /** 모바일에서 채팅을 보고 있는지 (데스크톱은 항상 둘 다 보임) */
@@ -78,6 +80,7 @@ export default function Workspace({
       if (saved?.messages?.length) {
         setCategoryId(saved.categoryId);
         setChannelId(saved.channelId);
+        setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
         setMessages(saved.messages);
         setContext((saved.context ?? []).filter((c: ContextItem) => c.status === "done"));
         // 새로고침 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
@@ -101,11 +104,11 @@ export default function Workspace({
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ categoryId, channelId, messages, context, plan }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ categoryId, channelId, templateId, messages, context, plan }));
     } catch {
       /* 저장 공간 부족 등은 무시 */
     }
-  }, [loaded, categoryId, channelId, messages, context, plan]);
+  }, [loaded, categoryId, channelId, templateId, messages, context, plan]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -122,6 +125,7 @@ export default function Workspace({
     if (started && !confirm("제품군이나 채널을 바꾸면 지금 작업이 새로 시작됩니다. 계속할까요?")) return;
     setCategoryId(nextCategory);
     setChannelId(nextChannel);
+    setTemplateId(RECOMMENDED[nextCategory]);
     reset(nextCategory, nextChannel);
   }
 
@@ -501,9 +505,9 @@ export default function Workspace({
         <h1 className="mr-2 font-bold">상세페이지 챗봇</h1>
         <ol className="flex items-center gap-1 text-xs font-medium">
           {[
-            { label: "① 기획", done: Boolean(plan) },
-            { label: "② 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
-            { label: "③ 이미지", done: imagesDone },
+            { label: "1 기획", done: Boolean(plan) },
+            { label: "2 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
+            { label: "3 이미지", done: imagesDone },
           ].map((step, i, all) => {
             const current = !step.done && all.slice(0, i).every((x) => x.done);
             return (
@@ -513,7 +517,8 @@ export default function Workspace({
                   step.done ? "bg-emerald-50 text-emerald-700" : current ? "bg-brand-soft text-brand" : "bg-gray-100 text-gray-400"
                 }`}
               >
-                {step.label}
+                <span className="mr-1 font-bold">{step.label.split(" ")[0]}</span>
+                {step.label.split(" ")[1]}
                 {step.done && " ✓"}
               </li>
             );
@@ -762,7 +767,14 @@ export default function Workspace({
 
           <div className="flex-1 overflow-y-auto bg-gray-100 p-5">
             {rightTab === "preview" ? (
-              <Preview category={category} plan={plan} />
+              <Preview
+                category={category}
+                channel={channel}
+                plan={plan}
+                templateId={templateId}
+                onTemplate={setTemplateId}
+                onChange={setPlan}
+              />
             ) : rightTab === "copy" && plan ? (
               <CopyEditor
                 plan={plan}

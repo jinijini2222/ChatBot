@@ -1,91 +1,163 @@
 "use client";
 
-import { useImageUrl } from "@/lib/imagedb";
-import type { Category } from "@/lib/presets";
-import type { EditablePlan, SectionCopy, SectionImage } from "@/lib/schemas";
+import { useEffect, useRef, useState } from "react";
+import DetailPage from "./DetailPage";
+import { download, downloadZip, nodeToPng, safeName } from "@/lib/exportPng";
+import type { Category, Channel } from "@/lib/presets";
+import type { EditablePlan } from "@/lib/schemas";
+import { RECOMMENDED, TEMPLATES, getTemplate, type TemplateId } from "@/lib/templates";
 
-// 세로형 상세페이지 미리보기.
-// 기획안이 있으면 그 섹션·핵심 메시지를, 없으면 제품군 기본 섹션 틀을 보여줍니다.
-// 카피(②)와 이미지(③)가 생기면 이 자리를 채웁니다.
-export default function Preview({ category, plan }: { category: Category; plan: EditablePlan | null }) {
-  const sections = plan
-    ? plan.sections.map((s) => ({ key: s.id, name: s.name, message: s.keyMessage, copy: s.copy, image: s.image }))
-    : category.sections.map((name) => ({
-        key: name,
-        name,
-        message: "",
-        copy: undefined as SectionCopy | undefined,
-        image: undefined as SectionImage | undefined,
-      }));
-
-  return (
-    <div className="mx-auto w-full max-w-[430px] overflow-hidden rounded-md bg-white shadow-sm">
-      {plan && (
-        <section className="bg-gray-900 px-6 py-10 text-white">
-          <p className="text-xs tracking-wider text-white/60">{plan.oneLiner}</p>
-          <h2 className="mt-2 text-2xl font-bold leading-snug">{plan.productName}</h2>
-        </section>
-      )}
-      {sections.map((s, i) => (
-        <section key={s.key} className={`px-6 py-8 ${i % 2 ? "bg-gray-50" : "bg-white"}`}>
-          <p className="text-[11px] font-semibold tracking-wider text-brand">
-            {String(i + 1).padStart(2, "0")} · {s.name}
-          </p>
-          {s.copy ? (
-            <>
-              <h3 className="mt-3 text-xl font-bold leading-snug">{s.copy.headline}</h3>
-              <p className="mt-1.5 font-medium text-gray-700">{s.copy.subhead}</p>
-              <p className="mt-3 text-sm leading-relaxed text-gray-600">{s.copy.body}</p>
-              {s.copy.bullets.length > 0 && (
-                <ul className="mt-3 space-y-1.5">
-                  {s.copy.bullets.map((b, j) => (
-                    <li key={j} className="flex gap-2 text-sm text-gray-700">
-                      <span className="text-brand">✓</span>
-                      {b}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          ) : (
-            <>
-              {s.message ? (
-                <p className="mt-3 text-lg font-bold leading-snug text-gray-400">{s.message}</p>
-              ) : (
-                <div className="mt-3 h-5 w-3/4 rounded bg-gray-200" />
-              )}
-              <div className="mt-3 h-3 w-full rounded bg-gray-100" />
-              <div className="mt-1.5 h-3 w-5/6 rounded bg-gray-100" />
-            </>
-          )}
-          {s.image ? (
-            s.image.shotType !== "이미지 없음" && <SectionPicture image={s.image} name={s.name} />
-          ) : (
-            i % 3 !== 2 && (
-              <div className="mt-5 flex aspect-[4/3] items-center justify-center rounded-lg border border-dashed border-gray-300 text-xs text-gray-400">
-                이미지 자리
-              </div>
-            )
-          )}
-        </section>
-      ))}
-    </div>
-  );
+interface Props {
+  category: Category;
+  channel: Channel;
+  plan: EditablePlan | null;
+  templateId: TemplateId;
+  onTemplate: (id: TemplateId) => void;
+  onChange: (plan: EditablePlan) => void;
 }
 
-const ASPECT_CLASS = { portrait: "aspect-[2/3]", square: "aspect-square", landscape: "aspect-[3/2]" } as const;
+export default function Preview({ category, channel, plan, templateId, onTemplate, onChange }: Props) {
+  const template = getTemplate(templateId);
+  const width = channel.width;
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [frameWidth, setFrameWidth] = useState(430);
+  const [pageHeight, setPageHeight] = useState(0);
+  const [editing, setEditing] = useState(true);
+  const [ratio, setRatio] = useState(1);
+  const [exporting, setExporting] = useState<"" | "full" | "sections">("");
+  const [error, setError] = useState("");
 
-function SectionPicture({ image, name }: { image: SectionImage; name: string }) {
-  const url = useImageUrl(image.imageId);
-  if (url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt={`${name} 이미지`} className="mt-5 w-full rounded-lg object-cover" />;
+  // 화면 폭에 맞춰 줄여 보여줍니다 (실제 크기는 채널 폭 그대로)
+  useEffect(() => {
+    const frame = frameRef.current;
+    const page = pageRef.current;
+    if (!frame || !page) return;
+    const ro = new ResizeObserver(() => {
+      setFrameWidth(frame.clientWidth);
+      setPageHeight(page.offsetHeight);
+    });
+    ro.observe(frame);
+    ro.observe(page);
+    return () => ro.disconnect();
+  }, []);
+
+  const scale = Math.min(1, frameWidth / width);
+  const needsData = plan
+    ? plan.sections.reduce((n, s) => n + (s.copy ? (JSON.stringify(s.copy).match(/\[자료 필요[^\]]*\]/g)?.length ?? 0) : 0), 0)
+    : 0;
+  const missingImages = plan ? plan.sections.filter((s) => s.image && s.image.shotType !== "이미지 없음" && !s.image.imageId).length : 0;
+  const baseName = `${safeName(plan?.productName ?? "상세페이지")}_${template.label}_${width}px`;
+
+  function confirmExport() {
+    const warnings = [];
+    if (needsData) warnings.push(`[자료 필요] 표시 ${needsData}곳`);
+    if (missingImages) warnings.push(`빈 이미지 ${missingImages}곳`);
+    return !warnings.length || confirm(`${warnings.join(", ")}이 남아 있어요. 그대로 저장할까요?`);
   }
+
+  async function exportPng(mode: "full" | "sections") {
+    const page = pageRef.current?.querySelector<HTMLElement>("[data-detail-page]");
+    if (!page || exporting || !confirmExport()) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setExporting(mode);
+    setError("");
+    try {
+      if (mode === "full") {
+        download(await nodeToPng(page, ratio), `${baseName}.png`);
+      } else {
+        const nodes = Array.from(page.querySelectorAll<HTMLElement>("[data-export-section]"));
+        const files = [];
+        for (const node of nodes) {
+          files.push({ name: `${safeName(node.dataset.exportSection ?? "섹션")}.png`, blob: await nodeToPng(node, ratio) });
+        }
+        await downloadZip(files, `${baseName}_섹션별.zip`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PNG를 만들지 못했어요.");
+    } finally {
+      setExporting("");
+    }
+  }
+
   return (
-    <div
-      className={`mt-5 flex ${ASPECT_CLASS[image.aspect]} items-center justify-center rounded-lg border border-dashed border-gray-300 px-6 text-center text-xs leading-relaxed text-gray-400`}
-    >
-      {image.status === "generating" ? "이미지 생성 중…" : `${image.shotType} · ${image.concept}`}
+    <div className="space-y-4">
+      <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+        <p className="text-sm font-bold">스타일 템플릿</p>
+        <div className="mt-2.5 grid grid-cols-5 gap-2">
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => onTemplate(t.id)}
+              title={t.description}
+              aria-pressed={t.id === templateId}
+              className={`rounded-lg p-1.5 text-left ring-1 transition ${
+                t.id === templateId ? "ring-2 ring-brand" : "ring-gray-200 hover:ring-gray-400"
+              }`}
+            >
+              <span className="flex h-10 overflow-hidden rounded-md" aria-hidden>
+                <span className="flex-[2]" style={{ background: t.colors.heroBg }} />
+                <span className="flex-1" style={{ background: t.colors.bg }} />
+                <span className="w-2" style={{ background: t.colors.accent }} />
+              </span>
+              <span className="mt-1.5 block text-xs font-semibold">
+                {t.label}
+                {RECOMMENDED[category.id] === t.id && <span className="ml-1 font-normal text-brand">추천</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-gray-500">{template.description} · 템플릿을 바꿔도 내용은 그대로예요.</p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-sm">
+          {plan && (
+            <label className="flex items-center gap-1.5 text-xs text-gray-600">
+              <input type="checkbox" checked={editing} onChange={(e) => setEditing(e.target.checked)} />
+              글자 바로 고치기
+            </label>
+          )}
+          <select
+            value={ratio}
+            onChange={(e) => setRatio(Number(e.target.value))}
+            className="ml-auto rounded-md border border-gray-300 bg-white px-2 py-1 text-xs"
+            aria-label="저장 해상도"
+          >
+            <option value={1}>{width}px (채널 규격)</option>
+            <option value={2}>{width * 2}px (2배 고해상도)</option>
+          </select>
+          <button
+            onClick={() => void exportPng("full")}
+            disabled={Boolean(exporting)}
+            className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+          >
+            {exporting === "full" ? "저장 중…" : "PNG 전체 1장"}
+          </button>
+          <button
+            onClick={() => void exportPng("sections")}
+            disabled={Boolean(exporting)}
+            className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50 disabled:opacity-40"
+          >
+            {exporting === "sections" ? "저장 중…" : "섹션별 PNG (zip)"}
+          </button>
+        </div>
+        {(needsData > 0 || missingImages > 0) && (
+          <p className="mt-2 text-xs text-amber-700">
+            {needsData > 0 && `[자료 필요] ${needsData}곳`}
+            {needsData > 0 && missingImages > 0 && " · "}
+            {missingImages > 0 && `빈 이미지 ${missingImages}곳`} — 저장 전에 채워 주세요.
+          </p>
+        )}
+        {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      </div>
+
+      <div ref={frameRef} className="mx-auto w-full max-w-[600px]">
+        <div className="overflow-hidden rounded-md shadow-sm" style={{ height: pageHeight * scale || undefined }}>
+          <div ref={pageRef} style={{ width, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+            <DetailPage plan={plan} category={category} template={template} width={width} editable={editing} onChange={onChange} />
+          </div>
+        </div>
+        {plan && editing && <p className="mt-2 text-center text-xs text-gray-400">제목·소제목·본문·포인트를 눌러 바로 고칠 수 있어요.</p>}
+      </div>
     </div>
   );
 }
