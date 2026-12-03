@@ -9,7 +9,7 @@ import { CHANNEL_SPECS, type ChannelSpec } from "@/lib/channelSpecs";
 import type { Category, Channel } from "@/lib/presets";
 import type { EditablePlan } from "@/lib/schemas";
 import { RECOMMENDED, TEMPLATES, getTemplate, type TemplateId } from "@/lib/templates";
-import { applyGuideToTemplate, guideLogo, guideTemplateId, type EffectiveGuide } from "@/lib/guides";
+import { applyGuideToTemplate, guideLogo, guideTemplateId, type EffectiveGuide, type GuideSummary } from "@/lib/guides";
 
 interface Props {
   category: Category;
@@ -20,9 +20,14 @@ interface Props {
   onChange: (plan: EditablePlan) => void;
   /** 고른 디자인 가이드 (색·글자·정렬·로고를 템플릿 위에 덮어씀) */
   guide?: EffectiveGuide | null;
+  /** 가이드 고르기 (서버 저장소가 있을 때) */
+  guides?: GuideSummary[];
+  guideId?: string;
+  onGuide?: (id: string) => void;
+  onManageGuides?: () => void;
 }
 
-export default function Preview({ category, channel, plan, templateId, onTemplate, onChange, guide }: Props) {
+export default function Preview({ category, channel, plan, templateId, onTemplate, onChange, guide, guides, guideId = "", onGuide, onManageGuides }: Props) {
   const g = guide?.content ?? null;
   const lockedTemplate = g?.visual.baseTemplate;
   const activeTemplateId = guideTemplateId(g, templateId);
@@ -211,7 +216,10 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-        <p className="text-sm font-bold">스타일 템플릿</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-1 text-sm font-bold">스타일 템플릿</p>
+          {guides && onGuide && <GuidePicker guides={guides} guideId={guideId} onGuide={onGuide} onManage={onManageGuides} />}
+        </div>
         <div className="mt-2.5 grid grid-cols-5 gap-2">
           {TEMPLATES.map((t) => (
             <button
@@ -372,6 +380,53 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
         </div>
         {plan && editing && <p className="mt-2 text-center text-xs text-gray-400">제목·소제목·본문·포인트를 눌러 바로 고칠 수 있어요.</p>}
       </div>
+    </div>
+  );
+}
+
+/** 디자인 가이드 고르기: 브랜드 → 시리즈 */
+function GuidePicker({ guides, guideId, onGuide, onManage }: { guides: GuideSummary[]; guideId: string; onGuide: (id: string) => void; onManage?: () => void }) {
+  const current = guides.find((g) => g.id === guideId);
+  const brandId = current?.kind === "series" ? (current.brandId ?? "") : (current?.id ?? "");
+  const brands = guides.filter((g) => g.kind === "brand");
+  const series = guides.filter((g) => g.kind === "series" && g.brandId === brandId);
+  const select = "rounded-md border border-gray-300 bg-white px-2 py-1 text-xs disabled:opacity-40";
+  if (!brands.length) {
+    return onManage ? (
+      <button onClick={onManage} className="rounded-md border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-500 hover:bg-gray-50">
+        + 브랜드 디자인 가이드 만들기
+      </button>
+    ) : null;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-guide-picker>
+      <select aria-label="브랜드" value={brandId} onChange={(e) => onGuide(e.target.value)} className={select}>
+        <option value="">브랜드 가이드 없음</option>
+        {brands.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="시리즈"
+        value={current?.kind === "series" ? current.id : ""}
+        onChange={(e) => onGuide(e.target.value || brandId)}
+        disabled={!brandId || !series.length}
+        className={select}
+      >
+        <option value="">{brandId && !series.length ? "시리즈 없음" : "시리즈 전체 (브랜드 기본)"}</option>
+        {series.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+      {onManage && (
+        <button onClick={onManage} className="text-xs text-gray-500 underline hover:text-gray-800">
+          가이드 관리
+        </button>
+      )}
     </div>
   );
 }

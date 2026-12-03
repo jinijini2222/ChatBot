@@ -1095,6 +1095,10 @@ export default function Workspace({
                 onTemplate={setTemplateId}
                 onChange={setPlan}
                 guide={guide}
+                guides={storage !== "none" ? guides : undefined}
+                guideId={guide ? guideId : ""}
+                onGuide={setGuideId}
+                onManageGuides={() => setShowGuides(true)}
               />
             ) : rightTab === "copy" && plan ? (
               <CopyEditor

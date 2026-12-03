@@ -104,6 +104,16 @@ test("디자인 가이드: 챗봇·직접 편집·기록, 작업에 자동 적�
   const hero = page.locator('[data-detail-page] [data-export-section="00_타이틀"]');
   await expect(hero).toHaveCSS("background-color", "rgb(17, 34, 51)");
 
+  // 스타일 템플릿 옆에서 브랜드 · 시리즈 바꾸기
+  const picker = page.locator("[data-guide-picker]");
+  await expect(picker.getByLabel("브랜드")).toHaveValue(/^g-/);
+  await picker.getByLabel("시리즈").selectOption({ label: "시리즈 전체 (브랜드 기본)" });
+  await expect(page.locator("[data-guide-applied]")).not.toContainText(SERIES);
+  await expect(hero).toHaveCSS("background-color", "rgb(17, 34, 51)"); // 브랜드 값
+  await picker.getByLabel("시리즈").selectOption({ label: SERIES });
+  await expect(page.locator("[data-guide-applied]")).toContainText(`${BRAND} › ${SERIES}`);
+  await expect(page.getByLabel("디자인 가이드", { exact: true })).toHaveValue(await picker.getByLabel("시리즈").inputValue());
+
   await openTab(page, "카피", page.getByRole("button", { name: /전체 카피 만들기/ }));
   await page.getByRole("button", { name: /전체 카피 만들기/ }).click();
   const risky = page.getByText(/^위험 표현 \d+건$/);
