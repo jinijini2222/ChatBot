@@ -18,7 +18,10 @@ export interface Category {
 export interface Channel {
   id: ChannelId;
   label: string;
+  /** 기본 상세페이지 폭 (px) */
   width: number;
+  /** 고를 수 있는 폭 (첫 값이 기본) */
+  widths?: number[];
   tone: string;
 }
 
@@ -73,7 +76,7 @@ export const CHANNELS: Channel[] = [
   { id: "smartstore", label: "스마트스토어", width: 860, tone: "친근하고 정보가 풍부한 톤, 검색 키워드를 자연스럽게 포함" },
   { id: "coupang", label: "쿠팡", width: 780, tone: "핵심만 빠르게, 짧은 문장과 숫자 중심" },
   { id: "ownmall", label: "자사몰", width: 860, tone: "브랜드 스토리와 감성을 살린 톤" },
-  { id: "openmarket", label: "기타 오픈마켓", width: 860, tone: "명확한 혜택·구성 위주, 간결한 톤" },
+  { id: "openmarket", label: "기타 오픈마켓", width: 860, widths: [860, 1280, 900, 720], tone: "명확한 혜택·구성 위주, 간결한 톤" },
 ];
 
 export function getCategory(id: string): Category {

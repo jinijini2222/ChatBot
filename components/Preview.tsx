@@ -25,9 +25,11 @@ interface Props {
   guideId?: string;
   onGuide?: (id: string) => void;
   onManageGuides?: () => void;
+  /** 상세페이지 폭 바꾸기 (채널이 여러 폭을 허용할 때) */
+  onWidth?: (width: number) => void;
 }
 
-export default function Preview({ category, channel, plan, templateId, onTemplate, onChange, guide, guides, guideId = "", onGuide, onManageGuides }: Props) {
+export default function Preview({ category, channel, plan, templateId, onTemplate, onChange, guide, guides, guideId = "", onGuide, onManageGuides, onWidth }: Props) {
   const g = guide?.content ?? null;
   const lockedTemplate = g?.visual.baseTemplate;
   const activeTemplateId = guideTemplateId(g, templateId);
@@ -42,7 +44,9 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   const [ratio, setRatio] = useState(1);
   const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma" | "psd" | "channel">("")
   const [psdProgress, setPsdProgress] = useState("");
-  const [spec, setSpec] = useState<ChannelSpec>(CHANNEL_SPECS[channel.id]);
+  const [savedSpec, setSpec] = useState<ChannelSpec>(CHANNEL_SPECS[channel.id]);
+  /** 폭을 고를 수 있는 채널은 업로드 가로 = 고른 상세페이지 폭 */
+  const spec = channel.widths ? { ...savedSpec, width } : savedSpec;
   const [editSpec, setEditSpec] = useState(false);
   const [channelNote, setChannelNote] = useState("");
   const specKey = `dp-channel-spec-${channel.id}`;
@@ -59,7 +63,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   }, [specKey, channel.id]);
 
   function updateSpec(patch: Partial<ChannelSpec>) {
-    const next = { ...spec, ...patch };
+    const next = { ...savedSpec, ...patch };
     setSpec(next);
     try {
       localStorage.setItem(specKey, JSON.stringify({ width: next.width, maxHeight: next.maxHeight, maxMB: next.maxMB }));
@@ -260,10 +264,30 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
               글자 바로 고치기
             </label>
           )}
+          {channel.widths && onWidth && (
+            <label className="ml-auto flex items-center gap-1.5 text-xs text-gray-600">
+              상세페이지 폭
+              <select
+                value={width}
+                onChange={(e) => {
+                  const w = Number(e.target.value);
+                  onWidth(w);
+                }}
+                className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs"
+                aria-label="상세페이지 폭"
+              >
+                {channel.widths.map((w, i) => (
+                  <option key={w} value={w}>
+                    {w}px{i === 0 ? " (기본)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <select
             value={ratio}
             onChange={(e) => setRatio(Number(e.target.value))}
-            className="ml-auto rounded-md border border-gray-300 bg-white px-2 py-1 text-xs"
+            className={`${channel.widths && onWidth ? "" : "ml-auto "}rounded-md border border-gray-300 bg-white px-2 py-1 text-xs`}
             aria-label="저장 해상도"
           >
             <option value={1}>{width}px (채널 규격)</option>
@@ -323,11 +347,14 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
           <div className="mt-2 flex flex-wrap items-end gap-3 rounded-lg bg-gray-50 p-2.5 text-xs">
             {(
               [
-                ["width", "가로 (px)", 600, 1200],
+                ["width", "가로 (px)", 600, 1400],
                 ["maxHeight", "장당 세로 최대 (px)", 500, 20000],
                 ["maxMB", "장당 용량 최대 (MB)", 0.3, 50],
               ] as const
-            ).map(([key, label, min, max]) => (
+            )
+              // 폭을 고르는 채널은 가로를 위의 "상세페이지 폭"으로 정함
+              .filter(([key]) => !(channel.widths && key === "width"))
+              .map(([key, label, min, max]) => (
               <label key={key} className="flex flex-col gap-1 text-gray-600">
                 {label}
                 <input

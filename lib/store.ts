@@ -123,6 +123,8 @@ export interface ProjectState {
   templateId?: string;
   /** 디자인 가이드 (브랜드·시리즈) */
   guideId?: string;
+  /** 상세페이지 폭 (채널이 여러 폭을 허용할 때) */
+  pageWidth?: number;
   messages: unknown[];
   context: unknown[];
   plan: {

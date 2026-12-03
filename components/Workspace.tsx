@@ -88,6 +88,8 @@ export default function Workspace({
   const [templateId, setTemplateId] = useState<TemplateId>(RECOMMENDED.beauty);
   /** 디자인 가이드 (브랜드 또는 제품 시리즈) */
   const [guideId, setGuideId] = useState("");
+  /** 상세페이지 폭 (채널 기본과 다를 때만) */
+  const [pageWidth, setPageWidth] = useState<number | undefined>();
   const [guides, setGuides] = useState<GuideSummary[]>([]);
   const [showGuides, setShowGuides] = useState(false);
   const [spentUsd, setSpentUsd] = useState(0);
@@ -102,7 +104,9 @@ export default function Workspace({
   const guide = effectiveGuide(guides, guideId);
   /** 가이드 금지어까지 더한 제품군 (카피 위험 표현 검사용) */
   const category = withGuideWords(getCategory(categoryId), guide?.content);
-  const channel = getChannel(channelId);
+  const baseChannel = getChannel(channelId);
+  /** 채널이 여러 폭을 허용하면 고른 폭으로 (예: 기타 오픈마켓 860 · 1280 · 900 · 720) */
+  const channel = pageWidth && baseChannel.widths?.includes(pageWidth) ? { ...baseChannel, width: pageWidth } : baseChannel;
   const started = messages.some((m) => m.role === "user") || context.length > 0;
   const analyzing = context.some((c) => c.status === "analyzing");
   /** 이미지 생성에 참조할 제품 사진: 첨부한 사진 중 첫 번째 */
@@ -117,6 +121,7 @@ export default function Workspace({
     channelId: ChannelId;
     templateId?: TemplateId;
     guideId?: string;
+    pageWidth?: number;
     messages: Message[];
     context?: ContextItem[];
     plan?: EditablePlan | null;
@@ -128,6 +133,7 @@ export default function Workspace({
     setChannelId(saved.channelId);
     setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
     setGuideId(saved.guideId ?? "");
+    setPageWidth(saved.pageWidth);
     setMessages(saved.messages);
     setContext((saved.context ?? []).filter((c) => c.status === "done"));
     // 저장 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
@@ -160,11 +166,11 @@ export default function Workspace({
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, guideId, pageWidth, messages, context, plan, cost }));
     } catch {
       /* 저장 공간 부족 등은 무시 */
     }
-  }, [loaded, projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost]);
+  }, [loaded, projectId, categoryId, channelId, templateId, guideId, pageWidth, messages, context, plan, cost]);
 
   // 서버 자동 저장: 마지막 변경 2초 뒤
   const snapshotRef = useRef<() => Record<string, unknown> | null>(() => null);
@@ -176,6 +182,7 @@ export default function Workspace({
           channelId,
           templateId,
           guideId: guideId || undefined,
+          pageWidth,
           messages: messages.filter((m) => m.content.trim()),
           context: context.filter((c) => c.status === "done"),
           plan,
@@ -214,7 +221,7 @@ export default function Workspace({
     const timer = setTimeout(() => void saveNow(), 2000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost, busy]);
+  }, [loaded, projectId, categoryId, channelId, templateId, guideId, pageWidth, messages, context, plan, cost, busy]);
 
   // 디자인 가이드 목록 (서버 저장소가 있을 때)
   async function loadGuides() {
@@ -303,6 +310,7 @@ export default function Workspace({
     setCategoryId(nextCategory);
     setChannelId(nextChannel);
     setTemplateId(RECOMMENDED[nextCategory]);
+    setPageWidth(undefined);
     reset(nextCategory, nextChannel);
   }
 
@@ -1099,6 +1107,7 @@ export default function Workspace({
                 guideId={guide ? guideId : ""}
                 onGuide={setGuideId}
                 onManageGuides={() => setShowGuides(true)}
+                onWidth={(w) => setPageWidth(w === baseChannel.width ? undefined : w)}
               />
             ) : rightTab === "copy" && plan ? (
               <CopyEditor

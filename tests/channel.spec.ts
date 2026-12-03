@@ -77,3 +77,40 @@ test("채널 규격 고치기: 가로 848 · 장당 1500px, 새로고침해도 �
   await page.getByRole("button", { name: "기본값" }).click();
   await expect(page.getByText("가로 860px · 장당 세로 3,000px")).toBeVisible();
 });
+
+test("기타 오픈마켓: 상세페이지 폭 1280 · 720 고르기 → 미리보기 · 업로드용 가로, 새로고침해도 기억", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/");
+  await pickSetting(page, "living", "openmarket");
+  await runFullFlow(page);
+  await tab(page, "미리보기").click();
+  const widthSelect = page.getByLabel("상세페이지 폭");
+  await expect(widthSelect.locator("option")).toHaveText(["860px (기본)", "1280px", "900px", "720px"]);
+
+  await widthSelect.selectOption("1280");
+  const detail = page.locator("[data-detail-page]");
+  await expect.poll(() => detail.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(1280);
+  await expect(page.getByText("기타 오픈마켓 · 폭 1280px")).toBeVisible();
+  await expect(page.getByText("가로 1280px · 장당 세로 2,000px · 1MB 이하")).toBeVisible();
+  await expect(page.getByLabel("저장 해상도").locator("option").first()).toHaveText("1280px (채널 규격)");
+  const { jpgs } = await exportZip(page, "기타 오픈마켓");
+  for (const j of jpgs) {
+    expect(j.width, j.name).toBe(1280);
+    expect(j.bytes, j.name).toBeLessThanOrEqual(1024 * 1024);
+  }
+
+  // 규격 고치기에는 가로 칸이 없음 (폭은 위에서 고름)
+  await page.getByRole("button", { name: "규격 고치기" }).click();
+  await expect(page.getByLabel("가로 (px)")).toHaveCount(0);
+
+  await widthSelect.selectOption("720");
+  await page.reload();
+  await tab(page, "미리보기").click();
+  await expect(page.getByLabel("상세페이지 폭")).toHaveValue("720");
+  await expect.poll(() => page.locator("[data-detail-page]").evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(720);
+
+  // 다른 채널엔 폭 고르기가 없음
+  await pickSetting(page, "living", "smartstore");
+  await tab(page, "미리보기").click();
+  await expect(page.getByLabel("상세페이지 폭")).toHaveCount(0);
+});
