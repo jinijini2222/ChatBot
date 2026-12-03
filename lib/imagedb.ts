@@ -58,6 +58,14 @@ export function useImageUrl(id: string | undefined): string | undefined {
     const load = () => {
       if (!id) return setUrl(undefined);
       loadImage(id)
+        .then(async (v) => {
+          if (v) return v;
+          // 다른 기기에서 만든 이미지는 서버에서 받아 이 기기에 저장해 둡니다
+          const { fetchRemoteImage } = await import("./sync");
+          const remote = await fetchRemoteImage(id).catch(() => undefined);
+          if (remote) await tx("readwrite", (s) => s.put(remote, id)).catch(() => undefined);
+          return remote;
+        })
         .then((v) => alive && setUrl(v))
         .catch(() => alive && setUrl(undefined));
     };
@@ -70,4 +78,14 @@ export function useImageUrl(id: string | undefined): string | undefined {
     };
   }, [id]);
   return url;
+}
+
+/** 이 기기에 없으면 서버에서 받아오는 loadImage */
+export async function getImage(id: string): Promise<string | undefined> {
+  const local = await loadImage(id).catch(() => undefined);
+  if (local) return local;
+  const { fetchRemoteImage } = await import("./sync");
+  const remote = await fetchRemoteImage(id).catch(() => undefined);
+  if (remote) await tx("readwrite", (s) => s.put(remote, id)).catch(() => undefined);
+  return remote;
 }

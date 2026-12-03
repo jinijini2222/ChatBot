@@ -6,12 +6,14 @@ import ImageEditor, { needsImage } from "./ImageEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
 import Preview from "./Preview";
+import ProjectList from "./ProjectList";
 import { addMonthlySpend, getMonthlySpend } from "@/lib/budget";
 import { demoReply } from "@/lib/demo";
-import { clearImages, deleteImage, loadImage, saveImage } from "@/lib/imagedb";
+import { clearImages, deleteImage, getImage, saveImage } from "@/lib/imagedb";
 import type { ImageQuality, ImageSettings } from "@/lib/images";
 import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage } from "@/lib/files";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
+import { newProjectId, uploadImages } from "@/lib/sync";
 import { RECOMMENDED, type TemplateId } from "@/lib/templates";
 import type { ContextItem, ContextKind, EditablePlan, SectionCopy, SectionImage } from "@/lib/schemas";
 
@@ -37,11 +39,18 @@ export default function Workspace({
   demoMode,
   authEnabled,
   imageSettings,
+  storage,
 }: {
   demoMode: boolean;
   authEnabled: boolean;
   imageSettings: ImageSettings;
+  /** 서버 저장소: blob(Vercel) · file(로컬 개발) · none(브라우저에만 저장) */
+  storage: "blob" | "file" | "none";
 }) {
+  const [projectId, setProjectId] = useState("");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [showProjects, setShowProjects] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [categoryId, setCategoryId] = useState<CategoryId>("beauty");
   const [channelId, setChannelId] = useState<ChannelId>("smartstore");
   const [messages, setMessages] = useState<Message[]>(() => [greeting("beauty", "smartstore")]);
@@ -73,42 +82,134 @@ export default function Workspace({
   const imageTargets = plan?.sections.filter(needsImage) ?? [];
   const imagesDone = imageTargets.length > 0 && imageTargets.every((s) => s.image?.imageId);
 
-  // 자동 저장 / 불러오기 (브라우저에만 저장)
+  /** 저장된 작업(브라우저 또는 서버)을 화면에 펼칩니다 */
+  function applyState(saved: {
+    id?: string;
+    categoryId: CategoryId;
+    channelId: ChannelId;
+    templateId?: TemplateId;
+    messages: Message[];
+    context?: ContextItem[];
+    plan?: EditablePlan | null;
+  }) {
+    setProjectId(saved.id || newProjectId());
+    setCategoryId(saved.categoryId);
+    setChannelId(saved.channelId);
+    setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
+    setMessages(saved.messages);
+    setContext((saved.context ?? []).filter((c) => c.status === "done"));
+    // 저장 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
+    const savedPlan = saved.plan ?? null;
+    setPlan(
+      savedPlan && {
+        ...savedPlan,
+        sections: savedPlan.sections.map((s) =>
+          s.image?.status === "generating" ? { ...s, image: { ...s.image, status: "idle" } } : s,
+        ),
+      },
+    );
+  }
+
+  // 불러오기: 이 브라우저에 마지막으로 열어둔 작업
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
-      if (saved?.messages?.length) {
-        setCategoryId(saved.categoryId);
-        setChannelId(saved.channelId);
-        setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
-        setMessages(saved.messages);
-        setContext((saved.context ?? []).filter((c: ContextItem) => c.status === "done"));
-        // 새로고침 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
-        const savedPlan = saved.plan as EditablePlan | null;
-        setPlan(
-          savedPlan && {
-            ...savedPlan,
-            sections: savedPlan.sections.map((s) =>
-              s.image?.status === "generating" ? { ...s, image: { ...s.image, status: "idle" } } : s,
-            ),
-          },
-        );
-      }
+      if (saved?.messages?.length) applyState({ ...saved, id: saved.projectId });
+      else setProjectId(newProjectId());
     } catch {
-      /* 저장된 작업 없음 */
+      setProjectId(newProjectId());
     }
     setSpentUsd(getMonthlySpend());
     setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 브라우저 자동 저장 (항상)
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ categoryId, channelId, templateId, messages, context, plan }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, messages, context, plan }));
     } catch {
       /* 저장 공간 부족 등은 무시 */
     }
-  }, [loaded, categoryId, channelId, templateId, messages, context, plan]);
+  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan]);
+
+  // 서버 자동 저장: 마지막 변경 2초 뒤
+  const snapshotRef = useRef<() => Record<string, unknown> | null>(() => null);
+  snapshotRef.current = () =>
+    started && projectId
+      ? {
+          id: projectId,
+          categoryId,
+          channelId,
+          templateId,
+          messages: messages.filter((m) => m.content.trim()),
+          context: context.filter((c) => c.status === "done"),
+          plan,
+        }
+      : null;
+
+  async function saveNow(): Promise<boolean> {
+    const snapshot = snapshotRef.current();
+    if (storage === "none" || !snapshot) return true;
+    setSaveState("saving");
+    try {
+      const snapPlan = snapshot.plan as EditablePlan | null;
+      const ids = [
+        ...(snapPlan?.sections.map((s) => s.image?.imageId) ?? []),
+        ...(snapshot.context as ContextItem[]).map((c) => c.refImageId),
+      ].filter((id): id is string => Boolean(id));
+      await uploadImages(ids);
+      const res = await fetch(`/api/projects/${snapshot.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(snapshot),
+      });
+      if (await handleUnauthorized(res)) return false;
+      if (!res.ok) throw new Error();
+      setSaveState("saved");
+      return true;
+    } catch {
+      setSaveState("error");
+      return false;
+    }
+  }
+
+  useEffect(() => {
+    if (!loaded || storage === "none" || !started || busy) return;
+    const timer = setTimeout(() => void saveNow(), 2000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, busy]);
+
+  async function openProject(id: string) {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      if (!(await saveNow()) && !confirm("지금 작업을 서버에 저장하지 못했어요. 그래도 다른 작업을 열까요?")) return;
+      const res = await fetch(`/api/projects/${id}`);
+      if (await handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      applyState(data);
+      setSaveState("saved");
+      setShowProjects(false);
+      setRightTab(data.plan ? "preview" : "plan");
+    } catch (err) {
+      alert(err instanceof Error && err.message ? err.message : "작업을 열지 못했어요.");
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  async function startNew() {
+    if (storage === "none") {
+      if (started && !confirm("새 작업을 시작할까요? 지금 작업은 지워집니다.")) return;
+    } else if (started && !(await saveNow()) && !confirm("지금 작업을 서버에 저장하지 못했어요. 그래도 새 작업을 시작할까요?")) {
+      return;
+    }
+    reset();
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -118,11 +219,23 @@ export default function Workspace({
     setMessages([greeting(nextCategory, nextChannel)]);
     setContext([]);
     setPlan(null);
-    void clearImages().catch(() => undefined);
+    setProjectId(newProjectId());
+    setSaveState("idle");
+    // 서버 저장이 없으면 이전 작업 이미지는 더 쓸 일이 없어 비웁니다
+    if (storage === "none") void clearImages().catch(() => undefined);
   }
 
   function changeSetting(nextCategory: CategoryId, nextChannel: ChannelId) {
-    if (started && !confirm("제품군이나 채널을 바꾸면 지금 작업이 새로 시작됩니다. 계속할까요?")) return;
+    if (
+      started &&
+      !confirm(
+        storage === "none"
+          ? "제품군이나 채널을 바꾸면 지금 작업이 새로 시작됩니다. 계속할까요?"
+          : "제품군이나 채널을 바꾸면 새 작업이 시작됩니다. 지금 작업은 작업 목록에 남아요. 계속할까요?",
+      )
+    )
+      return;
+    if (storage !== "none" && started) void saveNow();
     setCategoryId(nextCategory);
     setChannelId(nextChannel);
     setTemplateId(RECOMMENDED[nextCategory]);
@@ -424,7 +537,7 @@ export default function Workspace({
     try {
       let ref: string | undefined;
       if (image.useReference && reference?.refImageId) {
-        ref = (await loadImage(reference.refImageId))?.split(",")[1];
+        ref = (await getImage(reference.refImageId))?.split(",")[1];
       }
       const res = await fetch("/api/images/generate", {
         method: "POST",
@@ -501,6 +614,15 @@ export default function Workspace({
 
   return (
     <div className="flex h-full flex-col">
+      {showProjects && (
+        <ProjectList
+          currentId={projectId}
+          onClose={() => setShowProjects(false)}
+          onOpen={(id) => void openProject(id)}
+          onNew={() => void startNew()}
+          onDeletedCurrent={reset}
+        />
+      )}
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white px-5 py-3">
         <h1 className="mr-2 font-bold">상세페이지 챗봇</h1>
         <ol className="flex items-center gap-1 text-xs font-medium">
@@ -557,10 +679,23 @@ export default function Workspace({
               </option>
             ))}
           </select>
-          <button
-            onClick={() => (!started || confirm("새 작업을 시작할까요? 지금 작업은 지워집니다.")) && reset()}
-            className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50"
-          >
+          {storage !== "none" && (
+            <span className="text-xs text-gray-400" aria-live="polite">
+              {saveState === "saving"
+                ? "저장 중…"
+                : saveState === "saved"
+                  ? "서버에 저장됨"
+                  : saveState === "error"
+                    ? <button onClick={() => void saveNow()} className="text-red-600 underline">저장 실패 · 다시 시도</button>
+                    : ""}
+            </span>
+          )}
+          {storage !== "none" && (
+            <button onClick={() => setShowProjects(true)} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">
+              작업 목록
+            </button>
+          )}
+          <button onClick={() => void startNew()} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">
             새 작업
           </button>
           {authEnabled && (

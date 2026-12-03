@@ -4,7 +4,7 @@
 // 레이아웃 트리에 이미지 데이터를 채워 넣은 것이 전부라, 피그마 결과가 미리보기와 같습니다.
 
 import type { DesignNode, FrameNode } from "./design";
-import { loadImage } from "./imagedb";
+import { getImage } from "./imagedb";
 
 export const FIGMA_FILE_KIND = "detail-page-chatbot";
 export const FIGMA_FILE_VERSION = 1;
@@ -60,7 +60,7 @@ async function withImages(node: DesignNode): Promise<ExportNode> {
     return { ...node, children };
   }
   if (node.type === "image") {
-    const url = node.imageId ? await loadImage(node.imageId).catch(() => undefined) : undefined;
+    const url = node.imageId ? await getImage(node.imageId).catch(() => undefined) : undefined;
     return { ...node, image: url ? await toJpeg(url) : undefined };
   }
   const { edit: _edit, ...text } = node;
