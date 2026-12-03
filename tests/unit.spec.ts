@@ -148,3 +148,16 @@ test("검수 프롬프트: 제품군 위험 표현과 채널 포함", () => {
   expect(p).toContain("쿠팡");
   for (const w of getCategory("food").riskyWords.slice(0, 3)) expect(p).toContain(w);
 });
+
+test("PSD 글꼴 이름: 굵기 → Pretendard 포스트스크립트 이름", async () => {
+  const { psdFontName } = await import("@/lib/psdExport");
+  expect([300, 400, 500, 600, 700, 800, 900].map(psdFontName)).toEqual([
+    "Pretendard-Light",
+    "Pretendard-Regular",
+    "Pretendard-Medium",
+    "Pretendard-SemiBold",
+    "Pretendard-Bold",
+    "Pretendard-ExtraBold",
+    "Pretendard-Black",
+  ]);
+});

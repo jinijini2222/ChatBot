@@ -27,7 +27,8 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   const [pageHeight, setPageHeight] = useState(0);
   const [editing, setEditing] = useState(true);
   const [ratio, setRatio] = useState(1);
-  const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma">("");
+  const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma" | "psd">("")
+  const [psdProgress, setPsdProgress] = useState("");
   const [error, setError] = useState("");
 
   // 화면 폭에 맞춰 줄여 보여줍니다 (실제 크기는 채널 폭 그대로)
@@ -100,6 +101,27 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
       setError(err instanceof Error ? err.message : "피그마 파일을 만들지 못했어요.");
     } finally {
       setExporting("");
+    }
+  }
+
+  async function exportPsd() {
+    const page = pageRef.current?.querySelector<HTMLElement>("[data-detail-page]");
+    if (!page || exporting || !confirmExport()) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setExporting("psd");
+    setError("");
+    setPsdProgress("");
+    try {
+      const { buildPsd } = await import("@/lib/psdExport");
+      const blob = await buildPsd(page, buildDesign(plan, category, template, width), ratio, (done, total) =>
+        setPsdProgress(`${Math.round((done / total) * 100)}%`),
+      );
+      download(blob, `${baseName}${ratio > 1 ? `@${ratio}x` : ""}.psd`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PSD를 만들지 못했어요.");
+    } finally {
+      setExporting("");
+      setPsdProgress("");
     }
   }
 
@@ -179,7 +201,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
           </button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-gray-500">피그마에서 글자·이미지를 고칠 수 있는 파일로 받기</span>
+          <span className="text-gray-500">글자·이미지를 고칠 수 있는 디자인 파일로 받기</span>
           <button onClick={() => void downloadPlugin()} className="ml-auto text-gray-500 underline hover:text-gray-800">
             플러그인 받기
           </button>
@@ -189,6 +211,13 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
             className="rounded-lg border border-brand px-3 py-1.5 font-medium text-brand hover:bg-brand-soft disabled:opacity-40"
           >
             {exporting === "figma" ? "만드는 중…" : "피그마로 내보내기"}
+          </button>
+          <button
+            onClick={() => void exportPsd()}
+            disabled={Boolean(exporting)}
+            className="rounded-lg border border-brand px-3 py-1.5 font-medium text-brand hover:bg-brand-soft disabled:opacity-40"
+          >
+            {exporting === "psd" ? `만드는 중… ${psdProgress}` : "포토샵(PSD)"}
           </button>
         </div>
         {(needsData > 0 || missingImages > 0 || reviewHigh > 0) && (

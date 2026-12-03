@@ -7,7 +7,7 @@ import { toBlob } from "html-to-image";
 let fontCss: Promise<string> | null = null;
 
 /** Pretendard를 data URL로 한 번만 읽어 PNG 안에 넣습니다 */
-function fontEmbedCSS(): Promise<string> {
+export function fontEmbedCSS(): Promise<string> {
   fontCss ??= fetch("/fonts/PretendardVariable.woff2")
     .then((r) => {
       if (!r.ok) throw new Error("font");
@@ -47,6 +47,8 @@ export async function nodeToPng(node: HTMLElement, pixelRatio: number): Promise<
     height,
     fontEmbedCSS: await fontEmbedCSS(),
     style: { transform: "none", margin: "0" },
+    // 16384px가 넘어도 줄이지 않음 (2배 저장 시 실제 크기 유지)
+    skipAutoScale: true,
   });
   if (!blob) throw new Error("PNG를 만들지 못했어요.");
   return blob;
