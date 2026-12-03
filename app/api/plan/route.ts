@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey } from "@/lib/claude";
+import { demoPlan } from "@/lib/demo";
+import { getCategory, getChannel } from "@/lib/presets";
+import { planningSystemPrompt } from "@/lib/prompts";
+import { PlanSchema, type ContextItem, type EditablePlan } from "@/lib/schemas";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+interface PlanRequest {
+  messages: { role: "user" | "assistant"; content: string }[];
+  context: ContextItem[];
+  category: string;
+  channel: string;
+}
+
+export async function POST(request: Request) {
+  const body = (await request.json()) as PlanRequest;
+  const category = getCategory(body.category);
+  const channel = getChannel(body.channel);
+  const context = body.context ?? [];
+  const dnaItem = context.find((c) => c.status === "done" && c.dna);
+
+  if (!hasClaudeKey()) {
+    return NextResponse.json(demoPlan(category, channel, Boolean(dnaItem)));
+  }
+
+  const transcript = (body.messages ?? [])
+    .filter((m) => m.content.trim())
+    .map((m) => `${m.role === "user" ? "판매자" : "기획자"}: ${m.content}`)
+    .join("\n\n");
+  const attachments = contextText(context);
+
+  try {
+    const res = await claude().beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      ...FALLBACK,
+      output_config: { effort: "medium", format: betaZodOutputFormat(PlanSchema) },
+      system: [{ type: "text", text: planningSystemPrompt(category, channel), cache_control: { type: "ephemeral" } }],
+      messages: [
+        {
+          role: "user",
+          content: `아래 대화와 첨부 자료를 바탕으로 상세페이지 기획안을 만드세요.
+
+- 섹션은 기본 흐름(${category.sections.join(" → ")})을 출발점으로, 이 제품에 맞게 더하거나 빼세요. 6~12개가 적당합니다.
+- 판매자가 말하지 않았거나 자료에 없는 수치·효능·인증·순위는 쓰지 말고 [자료 필요: 무엇]으로 표시하세요.
+- 제품 사진 분석의 제품 DNA가 있으면 productDNA에 정리하고, 없으면 null로 두세요.
+- missing에는 상세페이지 완성도를 높일 자료를 우선순위 순으로 적으세요.
+
+<대화>
+${transcript || "(대화 없음)"}
+</대화>
+
+<첨부 자료>
+${attachments || "(첨부 없음)"}
+</첨부 자료>`,
+        },
+      ],
+    });
+
+    if (res.stop_reason === "refusal" || !res.parsed_output) {
+      return NextResponse.json({ error: "기획안을 만들지 못했어요. 대화 내용을 조금 더 채운 뒤 다시 시도해 주세요." }, { status: 422 });
+    }
+    const plan = res.parsed_output;
+    const result: EditablePlan = {
+      ...plan,
+      productDNA: plan.productDNA ?? dnaItem?.dna ?? null,
+      sections: plan.sections.map((s, i) => ({ ...s, id: `s${Date.now().toString(36)}${i}` })),
+    };
+    return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
+  }
+}

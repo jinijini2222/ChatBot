@@ -34,12 +34,18 @@ app/
   page.tsx            작업 화면 (채팅 + 미리보기)
   login/              비밀번호 로그인
   api/chat/           Claude 스트리밍 채팅 (키 없으면 데모 응답)
+  api/attach/         첨부 분석: 사진(제품 DNA) · PDF · 엑셀/CSV · 참고 URL
+  api/plan/           대화+첨부 → 기획안 JSON (정보 요약 · 제품 DNA · 섹션 구성안)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅), Preview(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), Preview(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
   demo.ts             데모 모드 응답
   auth.ts             비밀번호 세션
+  schemas.ts          기획안·제품 DNA·첨부 자료 스키마 (Claude 구조화 출력과 공유)
+  claude.ts           Claude 클라이언트 · 공통 옵션 · 첨부 자료 텍스트화
+  extract.ts          엑셀/CSV 읽기 · URL 본문 추출 (내부망 주소 차단)
+  files.ts            브라우저에서 이미지 축소·base64 변환
 proxy.ts              로그인 확인 (Next.js 16 proxy)
 ```

@@ -1,4 +1,5 @@
 import type { Category, Channel } from "./presets";
+import type { EditablePlan, ProductDNA } from "./schemas";
 
 // API 키가 없을 때 쓰는 데모 응답. 실제 대화 흐름(질문 → 요약 → 섹션 구성안)을 흉내 냅니다.
 export function demoReply(turn: number, category: Category, channel: Channel): string {
@@ -29,4 +30,50 @@ export function demoStream(text: string): ReadableStream<Uint8Array> {
       controller.enqueue(encoder.encode(chunks[i++]));
     },
   });
+}
+
+// ---- 첨부 자료·기획안 데모 데이터 ----
+
+export const DEMO_DNA: ProductDNA = {
+  shape: "원통형 튜브 용기, 손바닥 크기(약 50ml), 둥근 플립캡",
+  colors: ["화이트 용기", "민트 그린 캡", "네이비 로고"],
+  material: "무광 플라스틱 튜브, 부드러운 마감",
+  logoAndLabel: "정면 중앙 세로 로고, 하단에 용량 표기",
+  packaging: "단상자 없음, 튜브 단품",
+  details: ["캡 색상은 민트 그린 유지", "로고는 세로 방향", "튜브 끝 접합부 주름"],
+};
+
+export function demoImageSummary(): string {
+  return "화이트 튜브형 용기에 민트 캡이 달린 크림 제품입니다. 정면에 세로 로고가 있고, 깨끗하고 산뜻한 이미지입니다. (데모 분석 결과)";
+}
+
+export function demoDocSummary(name: string): { summary: string; facts: { label: string; value: string }[] } {
+  return {
+    summary: `${name} 문서에서 제품 사양을 정리했어요. (데모 분석 결과 — 실제 내용은 Claude API 키를 넣으면 분석됩니다)`,
+    facts: [
+      { label: "용량", value: "[자료 필요: 문서 확인]" },
+      { label: "인증", value: "[자료 필요: 문서 확인]" },
+    ],
+  };
+}
+
+export function demoPlan(category: Category, channel: Channel, hasDNA: boolean): EditablePlan {
+  return {
+    productName: "(대화에서 입력한 제품명)",
+    oneLiner: "(제품 한 줄 소개 — 데모)",
+    usps: ["(핵심 특징 1)", "(핵심 특징 2)", "(차별점)"],
+    target: "(타겟 고객)",
+    priceAndOptions: "[자료 필요: 가격·구성]",
+    tone: channel.tone,
+    facts: [{ label: "인증·시험", value: "[자료 필요: 시험성적서]" }],
+    productDNA: hasDNA ? DEMO_DNA : null,
+    sections: category.sections.map((name, i) => ({
+      id: `s${i + 1}`,
+      name,
+      goal: `${name} 섹션에서 고객이 얻을 정보 (데모)`,
+      keyMessage: `${name} 핵심 메시지 초안 (데모)`,
+      materials: i === 0 ? ["제품 대표 컷"] : [],
+    })),
+    missing: ["시험성적서 또는 인증서", "실사용 후기 (출처 포함)", "가격·구성 정보"],
+  };
 }
