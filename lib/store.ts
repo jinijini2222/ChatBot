@@ -16,7 +16,7 @@ export function storageDriver(): StorageDriver {
   return "none";
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR = process.env.LOCAL_DATA_DIR || path.join(process.cwd(), ".data");
 
 /** 경로 조작 방지: 영문 소문자·숫자·하이픈만 */
 export const validId = (id: string) => /^[a-z0-9-]{6,64}$/.test(id);
@@ -108,6 +108,8 @@ export interface ProjectMeta {
   updatedAt: string;
   steps: { plan: boolean; copy: boolean; image: boolean };
   sectionCount: number;
+  /** 예상 비용 합계 (USD) */
+  costUsd?: number;
 }
 
 export interface ProjectState {
@@ -121,6 +123,7 @@ export interface ProjectState {
     productName?: string;
     sections: { copy?: unknown; image?: { shotType?: string; imageId?: string } }[];
   } | null;
+  cost?: { claude?: number; images?: number };
   createdAt?: string;
   updatedAt?: string;
 }
@@ -155,6 +158,7 @@ export function metaOf(state: ProjectState): ProjectMeta {
       image: imageTargets.length > 0 && imageTargets.every((s) => s.image?.imageId),
     },
     sectionCount: sections.length,
+    costUsd: (state.cost?.claude ?? 0) + (state.cost?.images ?? 0),
   };
 }
 

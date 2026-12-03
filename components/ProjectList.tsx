@@ -14,6 +14,7 @@ export interface ProjectMeta {
   updatedAt: string;
   steps: { plan: boolean; copy: boolean; image: boolean };
   sectionCount: number;
+  costUsd?: number;
 }
 
 interface Props {
@@ -141,6 +142,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                     <p className="mt-0.5 text-xs text-gray-500">
                       {getCategory(p.categoryId).label} · {getChannel(p.channelId).label} · {getTemplate(p.templateId).label} ·{" "}
                       {when(p.updatedAt)}
+                      {p.costUsd ? ` · 약 $${p.costUsd.toFixed(2)}` : ""}
                     </p>
                   </div>
                   {p.id === currentId && <span className="shrink-0 text-xs font-medium text-brand">지금 작업</span>}

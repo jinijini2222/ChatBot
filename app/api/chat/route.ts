@@ -1,4 +1,4 @@
-import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey } from "@/lib/claude";
+import { COST_SENTINEL, FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey, usageCostUsd } from "@/lib/claude";
 import { demoReply, demoStream } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
@@ -71,6 +71,7 @@ export async function POST(request: Request) {
         } else if (final.stop_reason === "max_tokens") {
           controller.enqueue(encoder.encode("\n\n(답변이 길어 중간에 끊겼어요. \"계속\"이라고 입력해 주세요.)"));
         }
+        controller.enqueue(encoder.encode(`${COST_SENTINEL}${usageCostUsd(final.usage).toFixed(6)}`));
       } catch (err) {
         controller.enqueue(encoder.encode(`\n\n[오류] ${errorMessage(err)}`));
       } finally {

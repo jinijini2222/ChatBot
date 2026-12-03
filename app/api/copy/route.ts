@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey } from "@/lib/claude";
+import { FALLBACK, MODEL, claude, contextText, costHeaders, errorMessage, hasClaudeKey, usageCostUsd } from "@/lib/claude";
 import { demoCopy } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { copySystemPrompt } from "@/lib/prompts";
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
           copies[s.id] = copy;
         }
       });
-      return NextResponse.json({ copies });
+      return NextResponse.json({ copies }, { headers: costHeaders(usageCostUsd(res.usage)) });
     }
 
     const section = plan.sections[sectionIndex];
@@ -121,7 +121,7 @@ ${body.instruction?.trim() ? `판매자 요청: ${body.instruction.trim()}` : ""
       ],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("대안을 만들지 못했어요. 다시 시도해 주세요.");
-    return NextResponse.json({ alternatives: res.parsed_output.alternatives.slice(0, 3) });
+    return NextResponse.json({ alternatives: res.parsed_output.alternatives.slice(0, 3) }, { headers: costHeaders(usageCostUsd(res.usage)) });
   } catch (err) {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
   }

@@ -33,6 +33,13 @@ function greeting(categoryId: CategoryId, channelId: ChannelId): Message {
   return { role: "assistant", content: demoReply(0, getCategory(categoryId), getChannel(channelId)) };
 }
 
+interface Cost {
+  claude: number;
+  images: number;
+}
+const ZERO_COST: Cost = { claude: 0, images: 0 };
+const COST_SENTINEL = "\u0000COST:";
+
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export default function Workspace({
@@ -51,6 +58,10 @@ export default function Workspace({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [showProjects, setShowProjects] = useState(false);
   const [switching, setSwitching] = useState(false);
+  /** 이번 작업에 쓴 예상 비용 (USD) */
+  const [cost, setCost] = useState<Cost>(ZERO_COST);
+  const addCost = (kind: keyof Cost, usd: number) => usd > 0 && setCost((c) => ({ ...c, [kind]: c[kind] + usd }));
+  const addHeaderCost = (res: Response) => addCost("claude", Number(res.headers.get("X-Cost-Usd")) || 0);
   const [categoryId, setCategoryId] = useState<CategoryId>("beauty");
   const [channelId, setChannelId] = useState<ChannelId>("smartstore");
   const [messages, setMessages] = useState<Message[]>(() => [greeting("beauty", "smartstore")]);
@@ -91,8 +102,10 @@ export default function Workspace({
     messages: Message[];
     context?: ContextItem[];
     plan?: EditablePlan | null;
+    cost?: Cost;
   }) {
     setProjectId(saved.id || newProjectId());
+    setCost(saved.cost ?? ZERO_COST);
     setCategoryId(saved.categoryId);
     setChannelId(saved.channelId);
     setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
@@ -128,11 +141,11 @@ export default function Workspace({
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, messages, context, plan }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, messages, context, plan, cost }));
     } catch {
       /* 저장 공간 부족 등은 무시 */
     }
-  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan]);
+  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, cost]);
 
   // 서버 자동 저장: 마지막 변경 2초 뒤
   const snapshotRef = useRef<() => Record<string, unknown> | null>(() => null);
@@ -146,6 +159,7 @@ export default function Workspace({
           messages: messages.filter((m) => m.content.trim()),
           context: context.filter((c) => c.status === "done"),
           plan,
+          cost,
         }
       : null;
 
@@ -180,7 +194,7 @@ export default function Workspace({
     const timer = setTimeout(() => void saveNow(), 2000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, busy]);
+  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, cost, busy]);
 
   async function openProject(id: string) {
     if (switching) return;
@@ -219,6 +233,7 @@ export default function Workspace({
     setMessages([greeting(nextCategory, nextChannel)]);
     setContext([]);
     setPlan(null);
+    setCost(ZERO_COST);
     setProjectId(newProjectId());
     setSaveState("idle");
     // 서버 저장이 없으면 이전 작업 이미지는 더 쓸 일이 없어 비웁니다
@@ -288,8 +303,13 @@ export default function Workspace({
         const { done, value } = await reader.read();
         if (done) break;
         reply += decoder.decode(value, { stream: true });
-        setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: reply }]);
+        // 응답 끝의 비용 표시는 화면에 보이지 않게 떼어냅니다
+        const mark = reply.indexOf(COST_SENTINEL);
+        const visible = mark >= 0 ? reply.slice(0, mark) : reply;
+        setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: visible }]);
       }
+      const mark = reply.indexOf(COST_SENTINEL);
+      if (mark >= 0) addCost("claude", Number(reply.slice(mark + COST_SENTINEL.length)) || 0);
     } catch {
       setMessages((prev) => [
         ...prev.slice(0, -1),
@@ -311,6 +331,7 @@ export default function Workspace({
         body: JSON.stringify({ kind: item.kind, name: item.name, ...payload }),
       });
       if (await handleUnauthorized(res)) return;
+      addHeaderCost(res);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       setContext((prev) =>
@@ -392,6 +413,7 @@ export default function Workspace({
         }),
       });
       if (await handleUnauthorized(res)) return;
+      addHeaderCost(res);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       setPlan(data as EditablePlan);
@@ -423,6 +445,7 @@ export default function Workspace({
       body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, ...payload }),
     });
     if (await handleUnauthorized(res)) throw new Error("로그인이 필요합니다.");
+    addHeaderCost(res);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
     return data;
@@ -482,6 +505,7 @@ export default function Workspace({
         body: JSON.stringify({ plan, category: categoryId, channel: channelId, hasReference: Boolean(reference) }),
       });
       if (await handleUnauthorized(res)) return;
+      addHeaderCost(res);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       const images = data.images as Record<string, SectionImage>;
@@ -556,7 +580,10 @@ export default function Workspace({
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       const imageId = await saveImage(data.image);
       if (image.imageId) void deleteImage(image.imageId).catch(() => undefined);
-      if (data.estimatedUsd) setSpentUsd(addMonthlySpend(data.estimatedUsd));
+      if (data.estimatedUsd) {
+        setSpentUsd(addMonthlySpend(data.estimatedUsd));
+        addCost("images", data.estimatedUsd);
+      }
       patchImage(sectionId, { imageId, source: data.demo ? "demo" : "gpt", status: "idle" });
     } catch (err) {
       patchImage(sectionId, { status: "error", error: err instanceof Error ? err.message : "이미지를 만들지 못했어요." });
@@ -679,6 +706,14 @@ export default function Workspace({
               </option>
             ))}
           </select>
+          {cost.claude + cost.images > 0 && (
+            <span
+              className="text-xs text-gray-500"
+              title={`Claude 약 $${cost.claude.toFixed(3)} · 이미지 약 $${cost.images.toFixed(2)} (예상 금액 · 실제 청구액은 각 콘솔에서 확인)`}
+            >
+              이번 작업 약 ${(cost.claude + cost.images).toFixed(2)}
+            </span>
+          )}
           {storage !== "none" && (
             <span className="text-xs text-gray-400" aria-live="polite">
               {saveState === "saving"

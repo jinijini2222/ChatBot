@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey } from "@/lib/claude";
+import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey, costHeaders, usageCostUsd } from "@/lib/claude";
 import { demoPlan } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
@@ -70,7 +70,7 @@ ${attachments || "(첨부 없음)"}
       productDNA: plan.productDNA ?? dnaItem?.dna ?? null,
       sections: plan.sections.map((s, i) => ({ ...s, id: `s${Date.now().toString(36)}${i}` })),
     };
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: costHeaders(usageCostUsd(res.usage)) });
   } catch (err) {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
   }

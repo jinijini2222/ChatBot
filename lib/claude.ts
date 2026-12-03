@@ -42,3 +42,42 @@ export function contextText(items: ContextItem[]): string {
     })
     .join("\n\n");
 }
+
+// ---------- 비용 추정 ----------
+
+export const COST_HEADER = "X-Cost-Usd";
+/** 스트리밍 채팅 끝에 붙이는 비용 표시 (화면에는 보이지 않음) */
+export const COST_SENTINEL = "\u0000COST:";
+
+interface UsageLike {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+}
+
+/** 100만 토큰당 USD. Claude Opus 5.5 기준 (입력 $4 · 출력 $20 · 캐시 읽기 $0.20 · 5분 캐시 쓰기 $5).
+ *  CLAUDE_PRICE_USD="input=4,output=20,cacheRead=0.2,cacheWrite=5" 로 바꿀 수 있습니다. */
+function claudePrices() {
+  const prices = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+  for (const part of (process.env.CLAUDE_PRICE_USD ?? "").split(",")) {
+    const [k, v] = part.split("=").map((x) => x.trim());
+    if (k in prices && Number(v) >= 0 && v !== "") prices[k as keyof typeof prices] = Number(v);
+  }
+  return prices;
+}
+
+/** 응답 usage로 예상 비용(USD) 계산. 서버 측 대체 모델로 처리된 경우 실제와 다를 수 있습니다. */
+export function usageCostUsd(usage: UsageLike | null | undefined): number {
+  if (!usage) return 0;
+  const p = claudePrices();
+  return (
+    (usage.input_tokens * p.input +
+      usage.output_tokens * p.output +
+      (usage.cache_read_input_tokens ?? 0) * p.cacheRead +
+      (usage.cache_creation_input_tokens ?? 0) * p.cacheWrite) /
+    1_000_000
+  );
+}
+
+export const costHeaders = (usd: number) => ({ [COST_HEADER]: usd.toFixed(6) });

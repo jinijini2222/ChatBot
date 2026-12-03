@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { FALLBACK, MODEL, claude, errorMessage, hasClaudeKey } from "@/lib/claude";
+import { FALLBACK, MODEL, claude, costHeaders, errorMessage, hasClaudeKey, usageCostUsd } from "@/lib/claude";
 import { demoImagePlan } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { imageSystemPrompt } from "@/lib/prompts";
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
         images[s.id] = { ...image, useReference: body.hasReference && image.useReference };
       }
     });
-    return NextResponse.json({ images });
+    return NextResponse.json({ images }, { headers: costHeaders(usageCostUsd(res.usage)) });
   } catch (err) {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 });
   }
