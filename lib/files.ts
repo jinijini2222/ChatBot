@@ -56,3 +56,14 @@ export function fileToBase64(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+/** 데이터 URL(이미지·SVG) → 긴 변 maxEdge px JPEG base64 (검수용 축소본) */
+export async function shrinkDataUrl(dataUrl: string, maxEdge = 640): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("이미지를 읽지 못했습니다."));
+    el.src = dataUrl;
+  });
+  return draw(img, maxEdge, 0.75).split(",")[1];
+}

@@ -1,5 +1,6 @@
 import type { Category, Channel } from "./presets";
-import type { Aspect, EditablePlan, ProductDNA, SectionCopy, SectionImage } from "./schemas";
+import type { Aspect, EditablePlan, ProductDNA, ReviewOutput, SectionCopy, SectionImage } from "./schemas";
+import { checkCopy } from "./compliance";
 
 // API 키가 없을 때 쓰는 데모 응답. 실제 대화 흐름(질문 → 요약 → 섹션 구성안)을 흉내 냅니다.
 export function demoReply(turn: number, category: Category, channel: Channel): string {
@@ -163,4 +164,73 @@ export function demoImageSvg(aspect: Aspect, label: string): string {
 <text x="50%" y="${h - 90}" text-anchor="middle" font-family="sans-serif" font-size="44" fill="rgba(0,0,0,0.55)">DEMO · ${safe}</text>
 </svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+// ---- ⑤ 검수 데모 데이터 ----
+
+/** 데모용 안전한 대체 표현 (실제 검수는 문맥에 맞춰 Claude가 고침) */
+const DEMO_SAFE: Record<string, string> = {
+  "최고의": "든든한",
+  최고: "추천",
+  "100%": "꼼꼼하게",
+  무조건: "꼭",
+  완벽한: "꼼꼼한",
+  완벽: "꼼꼼",
+  "국내 1위": "많은 분이 찾는",
+  최저가: "합리적인 가격",
+};
+
+export function demoReview(plan: EditablePlan, category: Category): ReviewOutput {
+  const issues: ReviewOutput["issues"] = [];
+  const fields = ["headline", "subhead", "body"] as const;
+  for (const s of plan.sections) {
+    if (!s.copy) continue;
+    const { risky, needsData } = checkCopy(s.copy, category);
+    for (const word of risky) {
+      const field = fields.find((f) => s.copy![f].toLowerCase().includes(word.toLowerCase())) ?? "bullets";
+      const text = field === "bullets" ? s.copy.bullets.join(" ") : s.copy[field];
+      const quote = text.includes(`${word}의`) ? `${word}의` : word;
+      issues.push({
+        sectionId: s.id,
+        field,
+        type: "표시광고 위험",
+        severity: "high",
+        quote,
+        reason: `"${word}"은(는) 객관적 근거 없이 쓰면 부당한 표시·광고로 볼 수 있어요. (데모 검수)`,
+        suggestion: DEMO_SAFE[quote] ?? DEMO_SAFE[word] ?? "",
+      });
+    }
+    for (const what of needsData) {
+      const field = fields.find((f) => s.copy![f].includes("[자료 필요")) ?? "bullets";
+      const text = field === "bullets" ? s.copy.bullets.join(" ") : s.copy[field];
+      const quote = text.match(/\[자료 필요[^\]]*\]/)?.[0] ?? "[자료 필요]";
+      issues.push({
+        sectionId: s.id,
+        field,
+        type: "근거 없는 수치",
+        severity: "medium",
+        quote,
+        reason: `${what}가 아직 없어요. 자료를 받으면 실제 수치로 채우고, 없으면 문장을 빼 주세요. (데모 검수)`,
+        suggestion: "",
+      });
+    }
+  }
+  const demoImage = plan.sections.find((s) => s.image?.source === "demo");
+  if (demoImage) {
+    issues.push({
+      sectionId: demoImage.id,
+      field: "image",
+      type: "카피·이미지 불일치",
+      severity: "low",
+      quote: "",
+      reason: "데모 이미지가 들어가 있어요. 실제 이미지로 바꾸면 카피와 맞는지 다시 검수해 주세요. (데모 검수)",
+      suggestion: "",
+    });
+  }
+  return {
+    summary: issues.length
+      ? `데모 검수: 고칠 곳 ${issues.length}개를 찾았어요. API 키를 넣으면 Claude가 표시광고·근거·이미지 일치·맞춤법을 정밀하게 검수해요.`
+      : "데모 검수: 기본 목록으로는 문제를 찾지 못했어요.",
+    issues,
+  };
 }

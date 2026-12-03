@@ -12,7 +12,7 @@ export interface ProjectMeta {
   templateId?: string;
   createdAt: string;
   updatedAt: string;
-  steps: { plan: boolean; copy: boolean; image: boolean };
+  steps: { plan: boolean; copy: boolean; image: boolean; review?: boolean };
   sectionCount: number;
   costUsd?: number;
 }
@@ -153,6 +153,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                       ["기획", p.steps.plan],
                       ["카피", p.steps.copy],
                       ["이미지", p.steps.image],
+                      ["검수", Boolean(p.steps.review)],
                     ] as const
                   ).map(([label, done]) => (
                     <span key={label} className={`rounded-full px-2 py-0.5 ${done ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-400"}`}>

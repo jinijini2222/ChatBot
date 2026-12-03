@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { usageCostUsd } from "@/lib/claude";
 import { checkCopy } from "@/lib/compliance";
-import { demoCopy, demoPlan } from "@/lib/demo";
+import { demoCopy, demoPlan, demoReview } from "@/lib/demo";
 import { applyEdit, buildDesign, type DesignNode, type FrameNode } from "@/lib/design";
 import { dropshotPromptWithDNA, gptPromptWithDNA, parsePrices } from "@/lib/images";
 import { CATEGORIES, CHANNELS, getCategory, getChannel } from "@/lib/presets";
-import { copySystemPrompt, planningSystemPrompt } from "@/lib/prompts";
+import { copySystemPrompt, planningSystemPrompt, reviewSystemPrompt } from "@/lib/prompts";
+import { applyIssue, canApply, reviewDone, reviewSignature, setIssueStatus, toReview } from "@/lib/review";
 import type { EditablePlan } from "@/lib/schemas";
 import { TEMPLATES } from "@/lib/templates";
 
@@ -107,4 +108,43 @@ test("미리보기 편집 반영 (제품명 · 카피 · 포인트 삭제)", () 
   const before = plan.sections[2].copy!.bullets.length;
   expect(before).toBeGreaterThan(0);
   expect(applyEdit(plan, { kind: "bullet", sectionId: id, index: 0 }, "").sections[2].copy!.bullets).toHaveLength(before - 1);
+});
+
+test("검수: 수정안 적용 · 못 찾으면 적용 안 함 · 포인트 · 완료 판정", () => {
+  const plan = samplePlan();
+  const out = demoReview(plan, getCategory("beauty"));
+  const review = toReview(plan, out);
+  const withReview: EditablePlan = { ...plan, review };
+  expect(reviewDone(withReview)).toBe(false);
+
+  const risky = review.issues.find((i) => i.type === "표시광고 위험")!;
+  expect(risky.quote).toBe("최고의");
+  expect(canApply(withReview, risky)).toBe(true);
+  const applied = applyIssue(withReview, risky)!;
+  expect(applied.sections[1].copy!.headline).toContain("든든한 보습");
+  // 이미 바뀐 문구는 다시 적용하지 않음
+  expect(applyIssue(applied, risky)).toBeNull();
+
+  const done = setIssueStatus(applied, risky.id, "applied");
+  expect(reviewDone(done)).toBe(true);
+  expect(reviewSignature(done)).not.toBe(review.signature);
+
+  // 포인트(bullets) 안의 문구
+  const bulletPlan: EditablePlan = {
+    ...plan,
+    sections: plan.sections.map((s, i) => (i === 2 ? { ...s, copy: { ...s.copy!, bullets: ["가볍게", "무조건 촉촉", "끈적임 적음"] } } : s)),
+  };
+  const bulletIssue = { ...risky, sectionId: "s2", field: "bullets" as const, quote: "무조건 ", suggestion: "" };
+  expect(applyIssue(bulletPlan, bulletIssue)!.sections[2].copy!.bullets).toEqual(["가볍게", "촉촉", "끈적임 적음"]);
+
+  // 이미지·없는 섹션은 적용 대상 아님
+  expect(canApply(withReview, { ...risky, field: "image" })).toBe(false);
+  expect(toReview(plan, { summary: "", issues: [{ ...out.issues[0], sectionId: "없음" }] }).issues).toHaveLength(0);
+});
+
+test("검수 프롬프트: 제품군 위험 표현과 채널 포함", () => {
+  const p = reviewSystemPrompt(getCategory("food"), getChannel("coupang"));
+  expect(p).toContain("식품");
+  expect(p).toContain("쿠팡");
+  for (const w of getCategory("food").riskyWords.slice(0, 3)) expect(p).toContain(w);
 });

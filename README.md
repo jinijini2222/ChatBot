@@ -1,6 +1,6 @@
 # 상세페이지 자동화 챗봇
 
-제품 정보를 대화로 모아 상세페이지 **기획 → 카피 → 이미지 → 미리보기 → 피그마 내보내기**까지 이어가는 웹 챗봇입니다.
+제품 정보를 대화로 모아 상세페이지 **기획 → 카피 → 이미지 → 검수 → 미리보기 → 피그마 내보내기**까지 이어가는 웹 챗봇입니다.
 
 - 개발 체크리스트: [docs/CHECKLIST.md](docs/CHECKLIST.md)
 - GitHub 레퍼런스: [docs/REFERENCES.md](docs/REFERENCES.md)
@@ -41,7 +41,7 @@ npm run build
 npm test
 ```
 
-API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 20개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
+API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 23개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
 
 ## 문서
 
@@ -62,10 +62,11 @@ app/
   api/copy/           기획안 → 섹션별 카피 (전체 생성 / 섹션 대안 3개 + 요청 반영)
   api/images/plan/    기획안+카피 → 섹션별 이미지 기획 (컷 종류 · GPT/드롭샷 프롬프트)
   api/images/generate/ GPT Image 생성 (제품 사진 참조 · 제품 DNA 자동 삽입 · 예상 비용)
+  api/review/         ⑤ 검수: 카피+이미지 → 섹션별 문제(표시광고·근거·불일치·맞춤법)와 수정안
   api/projects/       작업 목록 · 저장 · 불러오기 · 삭제 · 복제
   api/files/          이미지 파일 저장·읽기 (비공개 저장소)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·PNG·피그마 내보내기)(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·PNG·피그마 내보내기)(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
@@ -78,6 +79,7 @@ lib/
   images.ts           이미지 크기 · 제품 DNA 삽입 규칙 · 비용 설정
   imagedb.ts          생성 이미지 저장 (브라우저 IndexedDB)
   budget.ts           월별 이미지 예상 비용 합산
+  review.ts           검수 결과 정리 · 수정안 적용/되돌리기 · 완료 판정
   templates.ts        스타일 템플릿 5종 (색·글자 크기·정렬 값)
   design.ts           기획안+템플릿 → 오토레이아웃 트리 (미리보기·PNG·피그마 공통)
   exportPng.ts        미리보기 → PNG (전체 / 섹션별 zip)

@@ -49,12 +49,14 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
     ? plan.sections.reduce((n, s) => n + (s.copy ? (JSON.stringify(s.copy).match(/\[자료 필요[^\]]*\]/g)?.length ?? 0) : 0), 0)
     : 0;
   const missingImages = plan ? plan.sections.filter((s) => s.image && s.image.shotType !== "이미지 없음" && !s.image.imageId).length : 0;
+  const reviewHigh = plan?.review?.issues.filter((i) => i.status === "open" && i.severity === "high").length ?? 0;
   const baseName = `${safeName(plan?.productName ?? "상세페이지")}_${template.label}_${width}px`;
 
   function confirmExport() {
     const warnings = [];
     if (needsData) warnings.push(`[자료 필요] 표시 ${needsData}곳`);
     if (missingImages) warnings.push(`빈 이미지 ${missingImages}곳`);
+    if (reviewHigh) warnings.push(`검수 '꼭 고치기' ${reviewHigh}개`);
     return !warnings.length || confirm(`${warnings.join(", ")}이 남아 있어요. 그대로 저장할까요?`);
   }
 
@@ -189,11 +191,16 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
             {exporting === "figma" ? "만드는 중…" : "피그마로 내보내기"}
           </button>
         </div>
-        {(needsData > 0 || missingImages > 0) && (
+        {(needsData > 0 || missingImages > 0 || reviewHigh > 0) && (
           <p className="mt-2 text-xs text-amber-700">
-            {needsData > 0 && `[자료 필요] ${needsData}곳`}
-            {needsData > 0 && missingImages > 0 && " · "}
-            {missingImages > 0 && `빈 이미지 ${missingImages}곳`} — 저장 전에 채워 주세요.
+            {[
+              needsData > 0 && `[자료 필요] ${needsData}곳`,
+              missingImages > 0 && `빈 이미지 ${missingImages}곳`,
+              reviewHigh > 0 && `검수 '꼭 고치기' ${reviewHigh}개`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            — 저장 전에 확인해 주세요.
           </p>
         )}
         {error && <p className="mt-2 text-xs text-red-600">{error}</p>}

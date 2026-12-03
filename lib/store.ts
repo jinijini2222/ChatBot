@@ -2,6 +2,8 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { del, get, list, put } from "@vercel/blob";
+import { reviewDone } from "./review";
+import type { Review } from "./schemas";
 
 // 작업물·이미지 서버 저장소.
 // - Vercel: Blob 저장소(비공개). BLOB_READ_WRITE_TOKEN이 있으면 사용
@@ -106,7 +108,7 @@ export interface ProjectMeta {
   templateId?: string;
   createdAt: string;
   updatedAt: string;
-  steps: { plan: boolean; copy: boolean; image: boolean };
+  steps: { plan: boolean; copy: boolean; image: boolean; review?: boolean };
   sectionCount: number;
   /** 예상 비용 합계 (USD) */
   costUsd?: number;
@@ -122,6 +124,7 @@ export interface ProjectState {
   plan: {
     productName?: string;
     sections: { copy?: unknown; image?: { shotType?: string; imageId?: string } }[];
+    review?: Pick<Review, "issues">;
   } | null;
   cost?: { claude?: number; images?: number };
   createdAt?: string;
@@ -156,6 +159,7 @@ export function metaOf(state: ProjectState): ProjectMeta {
       plan: Boolean(state.plan),
       copy: sections.length > 0 && sections.every((s) => s.copy),
       image: imageTargets.length > 0 && imageTargets.every((s) => s.image?.imageId),
+      review: reviewDone(state.plan),
     },
     sectionCount: sections.length,
     costUsd: (state.cost?.claude ?? 0) + (state.cost?.images ?? 0),

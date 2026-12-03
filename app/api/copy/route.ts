@@ -29,7 +29,7 @@ interface CopyRequest {
 
 /** 카피에 필요한 기획안 정보만 추려 텍스트로 만듭니다 (제품 DNA는 이미지용이라 제외) */
 function planText(plan: EditablePlan, withCopy: boolean): string {
-  const { productDNA: _dna, sections, ...summary } = plan;
+  const { productDNA: _dna, sections, review: _review, ...summary } = plan;
   return JSON.stringify(
     {
       ...summary,

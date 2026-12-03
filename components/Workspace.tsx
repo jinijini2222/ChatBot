@@ -7,15 +7,17 @@ import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
 import Preview from "./Preview";
 import ProjectList from "./ProjectList";
+import ReviewPanel from "./ReviewPanel";
 import { addMonthlySpend, getMonthlySpend } from "@/lib/budget";
 import { demoReply } from "@/lib/demo";
 import { clearImages, deleteImage, getImage, saveImage } from "@/lib/imagedb";
 import type { ImageQuality, ImageSettings } from "@/lib/images";
-import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage } from "@/lib/files";
+import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage, shrinkDataUrl } from "@/lib/files";
+import { dismissedNotes, openIssues, reviewDone, toReview } from "@/lib/review";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
 import { newProjectId, uploadImages } from "@/lib/sync";
 import { RECOMMENDED, type TemplateId } from "@/lib/templates";
-import type { ContextItem, ContextKind, EditablePlan, SectionCopy, SectionImage } from "@/lib/schemas";
+import type { ContextItem, ContextKind, EditablePlan, ReviewOutput, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
   /** note: 화면에만 보이는 안내 (API로 보내지 않음) */
@@ -23,7 +25,7 @@ interface Message {
   content: string;
 }
 
-type RightTab = "plan" | "copy" | "image" | "preview";
+type RightTab = "plan" | "copy" | "image" | "review" | "preview";
 
 const STORAGE_KEY = "dp-workspace-v1";
 const KIND_LABEL: Record<ContextKind, string> = { image: "사진", pdf: "PDF", sheet: "시트", url: "URL" };
@@ -74,6 +76,7 @@ export default function Workspace({
   const [planning, setPlanning] = useState(false);
   const [writingCopy, setWritingCopy] = useState(false);
   const [planningImages, setPlanningImages] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [templateId, setTemplateId] = useState<TemplateId>(RECOMMENDED.beauty);
   const [spentUsd, setSpentUsd] = useState(0);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
@@ -480,6 +483,63 @@ export default function Workspace({
     return alternatives;
   }
 
+  // ---------- ⑤ 검수 ----------
+
+  async function runReview() {
+    if (!plan || reviewing) return;
+    setReviewing(true);
+    try {
+      // 섹션 이미지를 축소본으로 함께 보내 카피와 맞는지 보게 합니다
+      const images: Record<string, string> = {};
+      await Promise.all(
+        plan.sections.map(async (s) => {
+          if (!s.image?.imageId) return;
+          const url = await getImage(s.image.imageId).catch(() => undefined);
+          if (!url) return;
+          const b64 = await shrinkDataUrl(url).catch(() => "");
+          if (b64) images[s.id] = b64;
+        }),
+      );
+      const res = await fetch("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan,
+          context: doneContext(),
+          category: categoryId,
+          channel: channelId,
+          images,
+          dismissed: dismissedNotes(plan),
+        }),
+      });
+      if (await handleUnauthorized(res)) return;
+      addHeaderCost(res);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      const out = data.review as ReviewOutput;
+      // 검수하는 동안 고친 내용은 그대로 두고 결과만 붙입니다 (기준은 보낸 시점의 상태)
+      const review = toReview(plan, out);
+      setPlan((prev) => prev && { ...prev, review });
+      const high = review.issues.filter((i) => i.severity === "high").length;
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "note",
+          content: review.issues.length
+            ? `🔍 검수했어요: 고칠 곳 ${review.issues.length}개${high ? ` (꼭 고치기 ${high}개)` : ""}. **검수** 탭에서 수정안을 확인하고 적용하세요.`
+            : "🔍 검수했어요. 고칠 곳을 찾지 못했어요.",
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "note", content: `⚠️ 검수 실패: ${err instanceof Error ? err.message : "다시 시도해 주세요."}` },
+      ]);
+    } finally {
+      setReviewing(false);
+    }
+  }
+
   // ---------- ③ 이미지 ----------
 
   /** 최신 상태의 섹션 이미지 정보만 고칩니다 (동시에 여러 장 생성해도 서로 덮어쓰지 않도록) */
@@ -657,6 +717,7 @@ export default function Workspace({
             { label: "1 기획", done: Boolean(plan) },
             { label: "2 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
             { label: "3 이미지", done: imagesDone },
+            { label: "4 검수", done: reviewDone(plan) },
           ].map((step, i, all) => {
             const current = !step.done && all.slice(0, i).every((x) => x.done);
             return (
@@ -749,6 +810,7 @@ export default function Workspace({
             ["plan", "기획안"],
             ["copy", "카피"],
             ["image", "이미지"],
+            ["review", "검수"],
             ["preview", "미리보기"],
           ] as const
         ).map(([id, label]) => (
@@ -758,7 +820,7 @@ export default function Workspace({
               setMobileChat(id === "chat");
               if (id !== "chat") setRightTab(id);
             }}
-            className={`flex-1 ${tabButton(id === "chat" ? mobileChat : !mobileChat && rightTab === id)}`}
+            className={`flex-1 !px-1 max-sm:!text-[13px] ${tabButton(id === "chat" ? mobileChat : !mobileChat && rightTab === id)}`}
           >
             {label}
           </button>
@@ -926,6 +988,12 @@ export default function Workspace({
               <button onClick={() => setRightTab("image")} className={tabButton(rightTab === "image")}>
                 이미지
               </button>
+              <button onClick={() => setRightTab("review")} className={tabButton(rightTab === "review")}>
+                검수
+                {openIssues(plan).length > 0 && (
+                  <span className="ml-1 rounded-full bg-red-100 px-1.5 text-xs text-red-700">{openIssues(plan).length}</span>
+                )}
+              </button>
               <button onClick={() => setRightTab("preview")} className={tabButton(rightTab === "preview")}>
                 미리보기
               </button>
@@ -967,6 +1035,14 @@ export default function Workspace({
                 onGenerateAll={(q) => void generateAllImages(q)}
                 onUpload={(id, file, source) => void uploadImage(id, file, source)}
                 onRemove={removeImage}
+              />
+            ) : rightTab === "review" && plan ? (
+              <ReviewPanel
+                plan={plan}
+                onChange={setPlan}
+                reviewing={reviewing}
+                onReview={() => void runReview()}
+                onGoImage={() => setRightTab("image")}
               />
             ) : plan ? (
               <PlanEditor plan={plan} onChange={setPlan} />

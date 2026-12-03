@@ -4,7 +4,7 @@ test("비밀번호 없이는 들어갈 수 없음", async ({ page, request }) =>
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
 
-  for (const path of ["/api/chat", "/api/plan", "/api/copy", "/api/images/generate", "/api/projects", "/api/files/img-test-123"]) {
+  for (const path of ["/api/chat", "/api/plan", "/api/copy", "/api/images/generate", "/api/review", "/api/projects", "/api/files/img-test-123"]) {
     const res = await request.post(path, { data: {} });
     expect(res.status(), path).toBe(401);
   }

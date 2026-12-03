@@ -98,7 +98,7 @@ export interface SectionImage {
 }
 
 export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string; copy?: SectionCopy; image?: SectionImage };
-export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[] };
+export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[]; review?: Review };
 
 export type ContextKind = "image" | "pdf" | "sheet" | "url";
 
@@ -115,4 +115,41 @@ export interface ContextItem {
   thumb?: string;
   /** 이미지 생성 참조용 원본 (IndexedDB 키) */
   refImageId?: string;
+}
+
+// ---- ⑤ 검수 ----
+
+export const REVIEW_TYPES = ["표시광고 위험", "근거 없는 수치", "카피·이미지 불일치", "오탈자·맞춤법", "채널·가독성"] as const;
+export type ReviewType = (typeof REVIEW_TYPES)[number];
+export const REVIEW_FIELDS = ["headline", "subhead", "body", "bullets", "image"] as const;
+export type ReviewField = (typeof REVIEW_FIELDS)[number];
+
+export const ReviewSchema = z.object({
+  summary: z.string().describe("전체 검수 결과 한두 문장 (한국어)"),
+  issues: z.array(
+    z.object({
+      sectionId: z.string().describe("입력으로 받은 섹션 id 그대로"),
+      field: z.enum(REVIEW_FIELDS).describe("문제가 있는 위치. 이미지 자체의 문제면 image"),
+      type: z.enum(REVIEW_TYPES),
+      severity: z.enum(["high", "medium", "low"]).describe("high: 법적 위험·사실 오류, medium: 오해 소지·불일치, low: 다듬기"),
+      quote: z.string().describe("카피에서 문제가 되는 부분을 글자 그대로 (띄어쓰기 포함). image면 빈 문자열"),
+      reason: z.string().describe("왜 문제인지 한두 문장 (한국어)"),
+      suggestion: z
+        .string()
+        .describe("quote를 바꿔 넣을 문장. 지울 거면 빈 문자열이 아니라 자연스럽게 이어지는 대체 문장. 자료가 있어야만 고칠 수 있거나 image면 빈 문자열"),
+    }),
+  ),
+});
+export type ReviewOutput = z.infer<typeof ReviewSchema>;
+export type ReviewIssue = ReviewOutput["issues"][number] & {
+  id: string;
+  status: "open" | "applied" | "dismissed";
+};
+
+export interface Review {
+  summary: string;
+  issues: ReviewIssue[];
+  reviewedAt: string;
+  /** 검수할 때의 카피·이미지 상태 (바뀌었는지 비교용) */
+  signature: string;
 }
