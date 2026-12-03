@@ -22,7 +22,7 @@ npm run dev                  # http://localhost:3000
 | `OPENAI_API_KEY` | 선택 | GPT Image 키. 비워두면 이미지가 자리표시(데모)로 만들어집니다. |
 | `OPENAI_IMAGE_MODEL` | 선택 | 이미지 모델. 기본 `gpt-image-2.5-sunburst` |
 | `IMAGE_PRICE_USD` | 선택 | 품질별 1장 예상 비용. 예: `low=0.02,medium=0.07,high=0.25` (OpenAI 가격표에 맞게 조정) |
-| `BLOB_READ_WRITE_TOKEN` | 권장 | 작업 서버 저장용. Vercel에서 Blob 저장소를 연결하면 자동으로 들어갑니다. 없으면 브라우저에만 저장(작업 목록 없음). |
+| `BLOB_STORE_ID` 또는 `BLOB_READ_WRITE_TOKEN` | 권장 | 작업 서버 저장용. Vercel에서 Blob 저장소를 연결하면 자동으로 들어갑니다. 없으면 브라우저에만 저장(작업 목록 없음). |
 | `CLAUDE_PRICE_USD` | 선택 | Claude 예상 비용 계산용 100만 토큰당 가격. 기본 `input=4,output=20,cacheRead=0.2,cacheWrite=5` |
 | `GOOGLE_SHEET_ID` · `GOOGLE_SERVICE_ACCOUNT_KEY` | 선택 | 구글 시트에 작업현황·성과 기록. [설정 방법](docs/GOOGLE_SHEETS.md) |
 | `IMAGE_MONTHLY_BUDGET_USD` | 선택 | 월 예상 비용 상한(기본 30). 넘으면 생성이 막힙니다. 확실한 상한은 OpenAI 대시보드의 프로젝트 예산 한도로 거세요. |
@@ -33,7 +33,7 @@ npm run dev                  # http://localhost:3000
 2. **Environment Variables**에 `APP_PASSWORD`(필수), `ANTHROPIC_API_KEY`(발급 후) 입력
 3. **Deploy** — 이후 브랜치에 push할 때마다 자동 배포됩니다.
 4. 작업 저장: 프로젝트 → **Storage → Create → Blob** → 접근 방식 **Private** 선택 → 이 프로젝트에 연결 → **Redeploy**
-   (`BLOB_READ_WRITE_TOKEN`이 자동으로 들어가고, 상단에 **작업 목록** 버튼이 생깁니다.)
+   (`BLOB_STORE_ID`(새 방식) 또는 `BLOB_READ_WRITE_TOKEN`(예전 방식)이 자동으로 들어가고, 상단에 **작업 목록** 버튼이 생깁니다.)
 
 ## 테스트
 

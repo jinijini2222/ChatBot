@@ -20,7 +20,7 @@
    > API 키는 채팅·메신저·문서에 붙여넣지 말고 이 화면에만 입력하세요.
 3. **Deploy**
 4. **작업 저장소 연결**: Project → **Storage → Create → Blob** → 접근 방식 **Private** → 이 프로젝트에 연결 → **Deployments → Redeploy**
-   (`BLOB_READ_WRITE_TOKEN`이 자동으로 들어갑니다.)
+   (`BLOB_STORE_ID`(새 방식) 또는 `BLOB_READ_WRITE_TOKEN`(예전 방식)이 자동으로 들어갑니다. 새 방식은 Settings → Security의 **OIDC Federation**이 켜져 있어야 합니다 — 새 프로젝트는 기본으로 켜져 있어요.)
 5. 환경 변수를 바꾼 뒤에는 항상 **Redeploy** 해야 반영됩니다.
 
 ## 2. 배포 후 점검표

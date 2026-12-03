@@ -6,14 +6,16 @@ import { reviewDone } from "./review";
 import type { Review } from "./schemas";
 
 // 작업물·이미지 서버 저장소.
-// - Vercel: Blob 저장소(비공개). BLOB_READ_WRITE_TOKEN이 있으면 사용
+// - Vercel: Blob 저장소(비공개). 둘 중 하나가 있으면 사용
+//   · BLOB_STORE_ID: 새 연결 방식 — 열쇠 없이 Vercel이 배포마다 주는 OIDC 토큰으로 인증
+//   · BLOB_READ_WRITE_TOKEN: 예전 연결 방식의 열쇠
 // - 로컬 개발: 프로젝트 폴더의 .data/ 에 파일로 저장
 // - Vercel인데 Blob이 없으면 서버 저장 끔 (브라우저에만 저장)
 
 export type StorageDriver = "blob" | "file" | "none";
 
 export function storageDriver(): StorageDriver {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return "blob";
+  if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) return "blob";
   if (!process.env.VERCEL) return "file";
   return "none";
 }

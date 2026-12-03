@@ -30,6 +30,7 @@ const DEMO_ENV = {
   ANTHROPIC_API_KEY: "",
   OPENAI_API_KEY: "",
   BLOB_READ_WRITE_TOKEN: "",
+  BLOB_STORE_ID: "",
   LOCAL_DATA_DIR: "test-results/.data",
 };
 
