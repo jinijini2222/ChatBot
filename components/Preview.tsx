@@ -5,6 +5,7 @@ import DetailPage from "./DetailPage";
 import { buildDesign } from "@/lib/design";
 import { download, downloadZip, nodeToPng, safeName } from "@/lib/exportPng";
 import { buildFigmaFile } from "@/lib/figmaExport";
+import { CHANNEL_SPECS, type ChannelSpec } from "@/lib/channelSpecs";
 import type { Category, Channel } from "@/lib/presets";
 import type { EditablePlan } from "@/lib/schemas";
 import { RECOMMENDED, TEMPLATES, getTemplate, type TemplateId } from "@/lib/templates";
@@ -27,8 +28,42 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
   const [pageHeight, setPageHeight] = useState(0);
   const [editing, setEditing] = useState(true);
   const [ratio, setRatio] = useState(1);
-  const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma" | "psd">("")
+  const [exporting, setExporting] = useState<"" | "full" | "sections" | "figma" | "psd" | "channel">("")
   const [psdProgress, setPsdProgress] = useState("");
+  const [spec, setSpec] = useState<ChannelSpec>(CHANNEL_SPECS[channel.id]);
+  const [editSpec, setEditSpec] = useState(false);
+  const [channelNote, setChannelNote] = useState("");
+  const specKey = `dp-channel-spec-${channel.id}`;
+
+  // 채널별 규격: 고친 값은 이 브라우저에 기억
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(specKey) ?? "null");
+      setSpec(saved ? { ...CHANNEL_SPECS[channel.id], ...saved } : CHANNEL_SPECS[channel.id]);
+    } catch {
+      setSpec(CHANNEL_SPECS[channel.id]);
+    }
+    setChannelNote("");
+  }, [specKey, channel.id]);
+
+  function updateSpec(patch: Partial<ChannelSpec>) {
+    const next = { ...spec, ...patch };
+    setSpec(next);
+    try {
+      localStorage.setItem(specKey, JSON.stringify({ width: next.width, maxHeight: next.maxHeight, maxMB: next.maxMB }));
+    } catch {
+      /* 저장 못 해도 이번에는 적용 */
+    }
+  }
+
+  function resetSpec() {
+    setSpec(CHANNEL_SPECS[channel.id]);
+    try {
+      localStorage.removeItem(specKey);
+    } catch {
+      /* 무시 */
+    }
+  };
   const [error, setError] = useState("");
 
   // 화면 폭에 맞춰 줄여 보여줍니다 (실제 크기는 채널 폭 그대로)
@@ -119,6 +154,32 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
       download(blob, `${baseName}${ratio > 1 ? `@${ratio}x` : ""}.psd`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "PSD를 만들지 못했어요.");
+    } finally {
+      setExporting("");
+      setPsdProgress("");
+    }
+  }
+
+  async function exportChannel() {
+    const page = pageRef.current?.querySelector<HTMLElement>("[data-detail-page]");
+    if (!page || exporting || !confirmExport()) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    setExporting("channel");
+    setError("");
+    setChannelNote("");
+    try {
+      const { exportForChannel, uploadGuide } = await import("@/lib/channelExport");
+      const name = `${safeName(plan?.productName ?? "상세페이지")}_${safeName(channel.label)}`;
+      const result = await exportForChannel(page, spec, name, (done, total) => setPsdProgress(`${done}/${total}`));
+      const guide = new Blob(["\ufeff" + uploadGuide(channel.label, spec, result)], { type: "text/plain;charset=utf-8" });
+      await downloadZip([...result.files, { name: "업로드_순서.txt", blob: guide }], `${name}_업로드용.zip`);
+      setChannelNote(
+        result.oversize.length
+          ? `⚠ ${result.oversize.length}장이 ${spec.maxMB}MB를 넘어요. 장당 세로를 줄여 다시 받아 주세요.`
+          : `${result.files.length}장으로 나눴어요 (가로 ${spec.width}px · 장당 ${spec.maxHeight}px · ${spec.maxMB}MB 이하).`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "업로드용 이미지를 만들지 못했어요.");
     } finally {
       setExporting("");
       setPsdProgress("");
@@ -220,6 +281,59 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
             {exporting === "psd" ? `만드는 중… ${psdProgress}` : "포토샵(PSD)"}
           </button>
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2 text-xs">
+          <span className="text-gray-500">
+            {channel.label} 규격: 가로 {spec.width}px · 장당 세로 {spec.maxHeight.toLocaleString()}px · {spec.maxMB}MB 이하 · JPG{" "}
+            <button onClick={() => setEditSpec((v) => !v)} className="underline hover:text-gray-800">
+              {editSpec ? "닫기" : "규격 고치기"}
+            </button>
+          </span>
+          <button
+            onClick={() => void exportChannel()}
+            disabled={Boolean(exporting)}
+            className="ml-auto rounded-lg bg-brand px-3 py-1.5 font-medium text-white disabled:opacity-40"
+          >
+            {exporting === "channel" ? `나누는 중… ${psdProgress}` : `${channel.label} 업로드용 (zip)`}
+          </button>
+        </div>
+        {editSpec && (
+          <div className="mt-2 flex flex-wrap items-end gap-3 rounded-lg bg-gray-50 p-2.5 text-xs">
+            {(
+              [
+                ["width", "가로 (px)", 600, 1200],
+                ["maxHeight", "장당 세로 최대 (px)", 500, 20000],
+                ["maxMB", "장당 용량 최대 (MB)", 0.3, 50],
+              ] as const
+            ).map(([key, label, min, max]) => (
+              <label key={key} className="flex flex-col gap-1 text-gray-600">
+                {label}
+                <input
+                  // 값이 바뀌면(기본값 등) 입력칸도 새로 그림
+                  key={`${key}-${spec[key]}`}
+                  type="number"
+                  min={min}
+                  max={max}
+                  step={key === "maxMB" ? 0.5 : 10}
+                  defaultValue={spec[key]}
+                  onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (!Number.isFinite(v) || e.target.value === "") return void (e.target.value = String(spec[key]));
+                    updateSpec({ [key]: Math.min(max, Math.max(min, v)) });
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1"
+                />
+              </label>
+            ))}
+            <button onClick={resetSpec} className="pb-1 text-gray-500 underline hover:text-gray-800">
+              기본값
+            </button>
+            <p className="basis-full text-gray-400">
+              기본값 근거: {CHANNEL_SPECS[channel.id].note}. 판매자센터 공지와 다르면 고쳐 주세요 (이 브라우저에 기억돼요).
+            </p>
+          </div>
+        )}
+        {channelNote && <p className="mt-2 text-xs text-gray-600">{channelNote}</p>}
         {(needsData > 0 || missingImages > 0 || reviewHigh > 0) && (
           <p className="mt-2 text-xs text-amber-700">
             {[

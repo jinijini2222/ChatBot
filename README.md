@@ -41,7 +41,7 @@ npm run build
 npm test
 ```
 
-API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 26개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
+API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 30개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
 
 ## 문서
 
@@ -66,7 +66,7 @@ app/
   api/projects/       작업 목록 · 저장 · 불러오기 · 삭제 · 복제
   api/files/          이미지 파일 저장·읽기 (비공개 저장소)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·PNG·피그마·PSD 내보내기)(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·채널 업로드용·PNG·피그마·PSD 내보내기)(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
@@ -80,6 +80,8 @@ lib/
   imagedb.ts          생성 이미지 저장 (브라우저 IndexedDB)
   budget.ts           월별 이미지 예상 비용 합산
   review.ts           검수 결과 정리 · 수정안 적용/되돌리기 · 완료 판정
+  channelSpecs.ts     채널별 업로드 규격(가로·장당 세로·용량) · 긴 페이지 자를 위치 계산
+  channelExport.ts    채널 규격 JPG 나누기 · 용량 맞추기 · 업로드 순서 안내
   psdExport.ts        같은 레이아웃 트리 → PSD (섹션 폴더 · 텍스트 레이어 · 이미지 레이어, ag-psd)
   templates.ts        스타일 템플릿 5종 (색·글자 크기·정렬 값)
   design.ts           기획안+템플릿 → 오토레이아웃 트리 (미리보기·PNG·피그마 공통)

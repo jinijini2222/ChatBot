@@ -161,3 +161,39 @@ test("PSD 글꼴 이름: 굵기 → Pretendard 포스트스크립트 이름", as
     "Pretendard-Black",
   ]);
 });
+
+test("채널 규격으로 나누기: 섹션 경계 우선 · 긴 섹션은 글자 사이 · 없으면 그냥 자름", async () => {
+  const { planSlices, jpegSize, CHANNEL_SPECS } = await import("@/lib/channelSpecs");
+  // 섹션 경계가 있으면 그 자리에서
+  expect(planSlices(5000, 3000, [0, 1200, 2600, 4100], [])).toEqual([
+    [0, 2600],
+    [2600, 5000],
+  ]);
+  // 섹션 하나가 4000px: 글자 블록을 가로지르지 않는 가장 아래 빈 곳
+  const blocks = [
+    { top: 100, bottom: 200 },
+    { top: 2500, bottom: 3200 }, // 최대 높이(3000)를 가로지르는 이미지
+    { top: 3300, bottom: 3400 },
+  ];
+  const s = planSlices(4000, 3000, [0], blocks);
+  expect(s[0]).toEqual([0, 2500]);
+  for (const [, end] of s.slice(0, -1)) expect(blocks.some((b) => b.top < end && end < b.bottom)).toBe(false);
+  // 빈 곳이 전혀 없으면 최대 높이에서
+  expect(planSlices(7000, 3000, [0], [{ top: 0, bottom: 7000 }])).toEqual([
+    [0, 3000],
+    [3000, 6000],
+    [6000, 7000],
+  ]);
+  // 모든 조각이 최대 높이 이하, 끊김 없이 이어짐
+  const many = planSlices(9928, 2000, [0, 466, 2093, 3400, 5100], [{ top: 900, bottom: 1950 }]);
+  many.forEach(([a, b], i) => {
+    expect(b - a).toBeLessThanOrEqual(2000);
+    if (i) expect(a).toBe(many[i - 1][1]);
+  });
+  expect(many.at(-1)![1]).toBe(9928);
+  // 쿠팡은 가로 780
+  expect(CHANNEL_SPECS.coupang.width).toBe(780);
+  // JPEG 크기 읽기 (SOF0)
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x0b, 0xb8, 0x03, 0x0c, 3]);
+  expect(jpegSize(jpg)).toEqual({ width: 780, height: 3000 });
+});
