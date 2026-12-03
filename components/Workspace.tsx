@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import CopyEditor from "./CopyEditor";
 import GuideManager from "./GuideManager";
 import TeamAvatar from "./TeamAvatar";
-import TeamRoom from "./TeamRoom";
+import TeamRoom, { TeamRoomDock, useTeamDock } from "./TeamRoom";
+import type { TeamActivity } from "@/lib/teamLines";
 import ImageEditor, { needsImage } from "./ImageEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
@@ -116,6 +117,24 @@ export default function Workspace({
   const reference = context.find((c) => c.kind === "image" && c.status === "done" && c.refImageId);
   const imageTargets = plan?.sections.filter(needsImage) ?? [];
   const imagesDone = imageTargets.length > 0 && imageTargets.every((s) => s.image?.imageId);
+  /** 회의실 말풍선: 지금 팀이 하는 일 */
+  const activity: TeamActivity | null = planning
+    ? "plan"
+    : writingCopy
+      ? "copy"
+      : planningImages || plan?.sections.some((s) => s.image?.status === "generating")
+        ? "image"
+        : reviewing
+          ? "review"
+          : analyzing
+            ? "attach"
+            : busy
+              ? "chat"
+              : null;
+  /** 새 작업 화면엔 큰 회의실이 있으니 작은 회의실은 숨김 */
+  const bigRoomVisible = !plan && rightTab === "plan";
+  const dock = useTeamDock();
+  const dockOpen = !bigRoomVisible && !dock.collapsed;
 
   /** 저장된 작업(브라우저 또는 서버)을 화면에 펼칩니다 */
   function applyState(saved: {
@@ -973,7 +992,13 @@ export default function Workspace({
                 </div>
               ),
             )}
-            <div ref={bottomRef} />
+            {/* 작은 회의실이 열려 있으면 마지막 메시지가 가려지지 않게 아래 여백 */}
+            <div ref={bottomRef} className={dockOpen ? "lg:h-[220px]" : "lg:h-8"} aria-hidden />
+          </div>
+
+          {/* 작은 회의실: 채팅 영역 오른쪽 아래 (클릭은 통과) */}
+          <div className="relative h-0">
+            {!bigRoomVisible && <TeamRoomDock activity={activity} collapsed={dock.collapsed} onToggle={dock.toggle} />}
           </div>
 
           <div className="border-t border-gray-200 bg-white p-4">
@@ -1161,7 +1186,7 @@ export default function Workspace({
               <PlanEditor plan={plan} onChange={setPlan} />
             ) : (
               <div className="mx-auto mt-2 max-w-md text-center text-sm text-gray-500">
-                <TeamRoom />
+                <TeamRoom activity={activity} />
                 <p className="mt-5 text-base font-semibold text-gray-700">아직 기획안이 없어요</p>
                 <p className="mt-2 leading-relaxed">
                   채팅에서 제품 이야기를 나누고 사진·문서·참고 URL을 올린 뒤

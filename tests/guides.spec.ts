@@ -182,3 +182,29 @@ test("상세페이지 팀: 회의실 · 단계별 담당 캐릭터", async ({ pa
   await page.getByRole("button", { name: /전체 카피 만들기/ }).click();
   await expect(page.locator('[data-note-by="copywriter"]').last()).toContainText("나비 · 카피라이터");
 });
+
+test("작은 회의실: 기획안 뒤에도 보이고, 말풍선이 뜨고, 클릭을 가리지 않고, 접으면 기억", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/");
+  await page.getByRole("button", { name: "새 작업" }).click();
+  const dock = page.locator("[data-team-dock]");
+  await expect(dock).toHaveCount(0); // 큰 회의실이 보이는 동안엔 숨김
+  await expect(page.locator("[data-team-room] [data-team-bubble]")).toBeVisible({ timeout: 10_000 });
+
+  await page.getByPlaceholder(/제품에 대해 알려주세요/).fill("원목 도마");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("입력 중…")).toHaveCount(0);
+  await page.getByRole("button", { name: /기획안 만들기/ }).click();
+  await expect(dock).toBeVisible();
+  await expect(dock.getByRole("img", { name: /회의실/ })).toBeVisible();
+  await expect(dock.locator("[data-team-bubble]")).toBeVisible({ timeout: 12_000 });
+  // 그림 위는 클릭이 통과 (아래 화면을 가리지 않음)
+  expect(await dock.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+
+  await dock.getByRole("button", { name: "팀 회의실 접기" }).click();
+  await expect(dock.getByRole("img", { name: /회의실/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("[data-team-dock]").getByRole("button", { name: "팀 회의실 펼치기" })).toBeVisible();
+  await page.locator("[data-team-dock]").getByRole("button", { name: "팀 회의실 펼치기" }).click();
+  await expect(page.locator("[data-team-dock]").getByRole("img", { name: /회의실/ })).toBeVisible();
+});
