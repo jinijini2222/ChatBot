@@ -376,6 +376,10 @@ export default function Workspace({
     if (!text || busy) return;
     const next: Message[] = [...messages, { role: "user", content: text }];
     setMessages([...next, { role: "assistant", content: "" }]);
+    // 답이 흐르는 동안 안내(note)가 뒤에 붙어도 지워지지 않게, 답 자리를 번호로 고칩니다
+    const replyAt = next.length;
+    const setReply = (content: string) =>
+      setMessages((prev) => prev.map((m, i) => (i === replyAt ? { role: "assistant", content } : m)));
     setInput("");
     setBusy(true);
 
@@ -404,15 +408,12 @@ export default function Workspace({
         // 응답 끝의 비용 표시는 화면에 보이지 않게 떼어냅니다
         const mark = reply.indexOf(COST_SENTINEL);
         const visible = mark >= 0 ? reply.slice(0, mark) : reply;
-        setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: visible }]);
+        setReply(visible);
       }
       const mark = reply.indexOf(COST_SENTINEL);
       if (mark >= 0) addCost("claude", Number(reply.slice(mark + COST_SENTINEL.length)) || 0);
     } catch {
-      setMessages((prev) => [
-        ...prev.slice(0, -1),
-        { role: "assistant", content: "[오류] 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요." },
-      ]);
+      setReply("[오류] 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }

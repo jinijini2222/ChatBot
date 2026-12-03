@@ -56,7 +56,7 @@ test("기획전: 상세페이지와 분리 · 준비된 기획·카피로 건너
   await page.getByRole("button", { name: "작업 목록" }).click();
   const promoList = page.getByRole("dialog", { name: "작업 목록" });
   await expect(promoList.getByRole("heading", { name: "기획전 작업 목록" })).toBeVisible();
-  await expect(promoList.getByText("여름 쿨 세일", { exact: true })).toBeVisible();
+  await expect(promoList.getByText("여름 쿨 세일", { exact: true }).first()).toBeVisible();
   await promoList.getByRole("button", { name: "닫기" }).click();
 
   // 상세페이지로 돌아가면 상세페이지 대화가 그대로 · 목록에 기획전 작업 없음
