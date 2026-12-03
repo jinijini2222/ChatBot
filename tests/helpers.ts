@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** 테스트용 제품 사진 (PNG) */
 export async function productPhoto(page: Page): Promise<Buffer> {
@@ -20,6 +20,17 @@ export async function productPhoto(page: Page): Promise<Buffer> {
 
 export const tab = (page: Page, name: RegExp | string) =>
   page.locator("button:visible", { hasText: typeof name === "string" ? new RegExp(`^${name}$`) : name });
+
+/**
+ * 탭을 누르고 그 탭의 내용이 보일 때까지 확인합니다.
+ * (CI에서 다른 테스트와 동시에 돌 때 탭 클릭이 반영되지 않아 멈춘 적이 있어, 안 보이면 다시 누름)
+ */
+export async function openTab(page: Page, name: RegExp | string, content: Locator) {
+  await expect(async () => {
+    await tab(page, name).click();
+    await expect(content).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
+}
 
 export async function pickSetting(page: Page, category: string, channel: string) {
   await page.getByLabel("제품군").selectOption(category);
@@ -45,11 +56,11 @@ export async function runFullFlow(page: Page, opts: { photo?: boolean } = {}) {
   await page.getByRole("button", { name: /기획안 만들기/ }).click();
   await expect(page.getByText("섹션 구성안")).toBeVisible();
 
-  await tab(page, "카피").click();
+  await openTab(page, "카피", page.getByRole("button", { name: /전체 카피 만들기/ }));
   await page.getByRole("button", { name: /전체 카피 만들기/ }).click();
   await expect(page.getByLabel("헤드카피").first()).toBeVisible();
 
-  await tab(page, "이미지").click();
+  await openTab(page, "이미지", page.getByRole("button", { name: /이미지 기획하기/ }));
   await page.getByRole("button", { name: /이미지 기획하기/ }).click();
   const generate = page.getByRole("button", { name: /빈 섹션 \d+개 생성/ });
   await expect(generate).toBeVisible();

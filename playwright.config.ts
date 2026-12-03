@@ -18,7 +18,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 2,
   reporter: [["list"]],
-  use: { trace: "off", acceptDownloads: true, locale: "ko-KR" },
+  use: { trace: "off", acceptDownloads: true, locale: "ko-KR", screenshot: "only-on-failure" },
   projects: [
     { name: "unit", testMatch: /unit\.spec\.ts/ },
     {

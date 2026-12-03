@@ -20,3 +20,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # API 키 없이 데모 모드로 전체 흐름을 확인합니다
       - run: npm test
+      # 실패하면 화면 캡처·페이지 상태를 받아 볼 수 있게 남깁니다
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            test-results/
+            !test-results/.data/
+          retention-days: 7
