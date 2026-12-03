@@ -4,6 +4,8 @@ import { FALLBACK, MODEL, claude, costHeaders, errorMessage, hasClaudeKey, usage
 import { demoImagePlan } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { imageSystemPrompt } from "@/lib/prompts";
+import { guideText } from "@/lib/guides";
+import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ImagePlanSchema, type EditablePlan, type SectionImage } from "@/lib/schemas";
 
 export const runtime = "nodejs";
@@ -12,6 +14,7 @@ export const maxDuration = 300;
 interface ImagePlanRequest {
   plan: EditablePlan;
   category: string;
+  guideId?: string;
   channel: string;
   /** 제품 사진이 첨부되어 있는지 (참조 생성 가능 여부) */
   hasReference: boolean;
@@ -28,6 +31,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ images: demoImagePlan(plan, body.hasReference) });
   }
 
+  const guide = await loadEffectiveGuide(body.guideId);
+  const guideBlock = guide ? guideText(guide.content, guide.label, "image") : "";
   const material = JSON.stringify(
     {
       productName: plan.productName,
@@ -57,7 +62,7 @@ export async function POST(request: Request) {
       messages: [
         {
           role: "user",
-          content: `<기획안>\n${material}\n</기획안>\n\n제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n모든 섹션(${plan.sections.length}개)의 이미지를 기획하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
+          content: `<기획안>\n${material}\n</기획안>\n\n${guideBlock ? `${guideBlock}\n\n` : ""}제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n모든 섹션(${plan.sections.length}개)의 이미지를 기획하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
         },
       ],
     });

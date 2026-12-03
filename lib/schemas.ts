@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIELD_KEYS } from "./guides";
 
 // Claude 구조화 출력과 화면 상태가 같은 스키마를 공유합니다.
 
@@ -175,3 +176,21 @@ export const ImproveSchema = z.object({
     .describe("효과가 클 것부터 3~6개"),
 });
 export type Improvement = z.infer<typeof ImproveSchema>;
+
+// ---- 디자인 가이드 챗봇 ----
+
+
+export const GuideChatSchema = z.object({
+  reply: z.string().describe("판매자에게 하는 답 (한국어, 2~4문장). 무엇을 바꾸자고 제안하는지, 확인할 점이 있으면 질문"),
+  changes: z
+    .array(
+      z.object({
+        field: z.enum(FIELD_KEYS).describe("바꿀 가이드 항목"),
+        op: z.enum(["set", "clear", "add", "remove"]).describe("set: 값 바꾸기, clear: 비우기, add/remove: 목록 항목 넣기/빼기"),
+        value: z.string().describe("새 값. 색은 #RRGGBB, 숫자 항목은 숫자만, clear면 빈 문자열, remove면 지금 목록에 있는 항목 그대로"),
+        reason: z.string().describe("왜 이렇게 바꾸는지 한 문장"),
+      }),
+    )
+    .describe("가이드 수정안. 판매자가 바꾸자고 한 것만. 확인이 더 필요하면 빈 배열"),
+});
+export type GuideChatOutput = z.infer<typeof GuideChatSchema>;

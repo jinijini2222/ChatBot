@@ -6,6 +6,8 @@ import { REFERENCE_RULES, referenceText } from "@/lib/insights";
 import { loadReferences } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { copySystemPrompt } from "@/lib/prompts";
+import { guideText } from "@/lib/guides";
+import { loadEffectiveGuide } from "@/lib/guideStore";
 import {
   CopyAllSchema,
   CopyAlternativesSchema,
@@ -23,6 +25,7 @@ interface CopyRequest {
   plan: EditablePlan;
   context?: ContextItem[];
   category: string;
+  guideId?: string;
   channel: string;
   sectionId?: string;
   /** 대안을 만들 때 판매자 요청 (예: "더 짧게", "감성적으로") */
@@ -74,8 +77,11 @@ export async function POST(request: Request) {
   const attachments = contextText(body.context ?? []);
   // 기획 때 고른 잘 팔린 페이지의 헤드카피를 말투·길이 참고용으로 (서버에서 다시 읽음)
   const references = await loadReferences(plan.basedOn?.map((r) => r.id), category.id).catch(() => []);
+  const guide = await loadEffectiveGuide(body.guideId);
+  const guideBlock = guide ? guideText(guide.content, guide.label, "copy") : "";
   const material = `<기획안>\n${planText(plan, body.mode === "alternatives")}\n</기획안>\n\n<첨부 자료>\n${attachments || "(없음)"}\n</첨부 자료>${
     references.length ? `\n\n<참고 페이지>\n${REFERENCE_RULES}\n\n${referenceText(references)}\n</참고 페이지>` : ""
+  }${guideBlock ? `\n\n${guideBlock}` : ""
   }`;
   const system = [{ type: "text" as const, text: copySystemPrompt(category, channel), cache_control: { type: "ephemeral" as const } }];
 

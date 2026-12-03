@@ -70,6 +70,10 @@ export interface ImageNode extends NodeBase {
   label: string;
   labelColor: string;
   labelSize: number;
+  /** 고정 폭(px). 없으면 부모 폭을 채움 (로고처럼 작은 이미지용) */
+  fixedWidth?: number;
+  /** 투명 배경을 살려야 하는 이미지 (로고) */
+  logo?: boolean;
 }
 
 export type DesignNode = FrameNode | TextNode | ImageNode;
@@ -79,7 +83,14 @@ const BULLET_MARK = { check: "✓", dot: "•", line: "—", chip: "" } as const
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-export function buildDesign(plan: EditablePlan | null, category: Category, t: Template, width: number): FrameNode {
+export function buildDesign(
+  plan: EditablePlan | null,
+  category: Category,
+  t: Template,
+  width: number,
+  /** 디자인 가이드의 브랜드 로고 (첫 화면 맨 위) */
+  logo?: { imageId: string; width: number } | null,
+): FrameNode {
   const k = width / 860;
   const px = (n: number) => Math.round(n * k);
   const c = t.colors;
@@ -102,6 +113,24 @@ export function buildDesign(plan: EditablePlan | null, category: Category, t: Te
       fill: c.heroBg,
       align: crossAlign,
       children: [
+        ...(logo
+          ? [
+              {
+                type: "image",
+                name: "00_타이틀 / 로고",
+                imageId: logo.imageId,
+                aspect: 3,
+                radius: 0,
+                fill: c.placeholder,
+                label: "로고",
+                labelColor: c.heroSub,
+                labelSize: px(14),
+                fixedWidth: px(logo.width),
+                hug: true,
+                logo: true,
+              } satisfies ImageNode,
+            ]
+          : []),
         {
           type: "text",
           name: "00_타이틀 / 한 줄 소개",

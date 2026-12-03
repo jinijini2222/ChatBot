@@ -5,6 +5,8 @@ import { FALLBACK, MODEL, claude, contextText, costHeaders, errorMessage, hasCla
 import { demoReview } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { reviewSystemPrompt } from "@/lib/prompts";
+import { guideText, withGuideWords } from "@/lib/guides";
+import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ReviewSchema, type ContextItem, type EditablePlan } from "@/lib/schemas";
 
 export const runtime = "nodejs";
@@ -18,6 +20,7 @@ interface ReviewRequest {
   plan: EditablePlan;
   context?: ContextItem[];
   category: string;
+  guideId?: string;
   channel: string;
   /** 섹션 id → 섹션 이미지 축소본 (JPEG base64, data: 접두사 없이) */
   images?: Record<string, string>;
@@ -37,8 +40,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "카피를 먼저 만들어 주세요." }, { status: 400 });
   }
 
+  const guide = await loadEffectiveGuide(body.guideId);
   if (!hasClaudeKey()) {
-    return NextResponse.json({ review: demoReview(plan, category) });
+    return NextResponse.json({ review: demoReview(plan, withGuideWords(category, guide?.content)) });
   }
 
   const { productDNA, sections: _s, review: _r, ...summary } = plan;
@@ -71,7 +75,7 @@ export async function POST(request: Request) {
     type: "text",
     text: `\n</상세페이지>\n\n${
       dismissed.length ? `<판매자가 괜찮음으로 넘긴 항목>\n${dismissed.join("\n")}\n</판매자가 괜찮음으로 넘긴 항목>\n\n` : ""
-    }모든 섹션을 검수하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
+    }${guide ? `${guideText(guide.content, guide.label, "review")}\n가이드(말투·금지어·꼭 쓸 표현·표기·이미지 규칙)를 어긴 곳도 함께 지적하세요.\n\n` : ""}모든 섹션을 검수하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
   });
 
   try {

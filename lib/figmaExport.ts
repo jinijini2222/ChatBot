@@ -32,7 +32,7 @@ export interface FigmaFile {
   root: ExportNode;
 }
 
-function toJpeg(dataUrl: string, maxEdge = 2048): Promise<FigmaImage> {
+function toJpeg(dataUrl: string, maxEdge = 2048, keepAlpha = false): Promise<FigmaImage> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -43,10 +43,13 @@ function toJpeg(dataUrl: string, maxEdge = 2048): Promise<FigmaImage> {
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
       const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (!keepAlpha) {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve({ data: canvas.toDataURL("image/jpeg", 0.9).split(",")[1], width: canvas.width, height: canvas.height });
+      const data = keepAlpha ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.9);
+      resolve({ data: data.split(",")[1], width: canvas.width, height: canvas.height });
     };
     img.onerror = () => reject(new Error("이미지를 읽지 못했어요."));
     img.src = dataUrl;
@@ -61,7 +64,7 @@ async function withImages(node: DesignNode): Promise<ExportNode> {
   }
   if (node.type === "image") {
     const url = node.imageId ? await getImage(node.imageId).catch(() => undefined) : undefined;
-    return { ...node, image: url ? await toJpeg(url) : undefined };
+    return { ...node, image: url ? await toJpeg(url, 2048, node.logo) : undefined };
   }
   const { edit: _edit, ...text } = node;
   return text as ExportNode;

@@ -6,6 +6,8 @@ import { REFERENCE_RULES, referenceText } from "@/lib/insights";
 import { loadReferences } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
+import { addRequiredSections, guideText } from "@/lib/guides";
+import { loadEffectiveGuide } from "@/lib/guideStore";
 import { PlanSchema, type ContextItem, type EditablePlan } from "@/lib/schemas";
 
 export const runtime = "nodejs";
@@ -18,6 +20,8 @@ interface PlanRequest {
   channel: string;
   /** 참고할 잘 팔린 페이지 (작업 ID) */
   referenceIds?: string[];
+  /** 디자인 가이드 (브랜드·시리즈) */
+  guideId?: string;
 }
 
 export async function POST(request: Request) {
@@ -27,10 +31,20 @@ export async function POST(request: Request) {
   const context = body.context ?? [];
   const dnaItem = context.find((c) => c.status === "done" && c.dna);
   const references = await loadReferences(body.referenceIds, category.id).catch(() => []);
+  const guide = await loadEffectiveGuide(body.guideId);
+  const required = (sections: EditablePlan["sections"]) =>
+    addRequiredSections(sections, guide?.content, (name, i) => ({
+      id: `s${Date.now().toString(36)}g${i}`,
+      name,
+      goal: "디자인 가이드에서 꼭 넣기로 한 섹션",
+      keyMessage: "",
+      materials: [],
+    }));
   const basedOn = references.length ? references.map((r) => ({ id: r.id, title: r.title, conversion: r.conversion })) : undefined;
 
   if (!hasClaudeKey()) {
-    return NextResponse.json({ ...demoPlan(category, channel, Boolean(dnaItem)), basedOn });
+    const demo = demoPlan(category, channel, Boolean(dnaItem));
+    return NextResponse.json({ ...demo, sections: required(demo.sections), basedOn });
   }
 
   const transcript = (body.messages ?? [])
@@ -73,7 +87,7 @@ ${REFERENCE_RULES}
 ${referenceText(references)}
 </참고 페이지>`
               : ""
-          }`,
+          }${guide ? `\n\n${guideText(guide.content, guide.label, "plan")}` : ""}`,
         },
       ],
     });
@@ -86,7 +100,7 @@ ${referenceText(references)}
       ...plan,
       productDNA: plan.productDNA ?? dnaItem?.dna ?? null,
       basedOn,
-      sections: plan.sections.map((s, i) => ({ ...s, id: `s${Date.now().toString(36)}${i}` })),
+      sections: required(plan.sections.map((s, i) => ({ ...s, id: `s${Date.now().toString(36)}${i}` }))),
     };
     return NextResponse.json(result, { headers: costHeaders(usageCostUsd(res.usage)) });
   } catch (err) {

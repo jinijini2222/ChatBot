@@ -132,7 +132,7 @@ async function makeImage(spec, width) {
 /** spec을 그리고, 이 노드의 폭(width)을 기준으로 자식 이미지 크기를 정합니다 */
 async function build(spec, width, parentSpec) {
   if (spec.type === "text") return makeText(spec, parentSpec);
-  if (spec.type === "image") return makeImage(spec, width);
+  if (spec.type === "image") return makeImage(spec, spec.fixedWidth || width);
 
   const f = figma.createFrame();
   f.name = spec.name;

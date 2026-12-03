@@ -3,6 +3,18 @@ import { usageCostUsd } from "@/lib/claude";
 import { checkCopy } from "@/lib/compliance";
 import { demoCopy, demoPlan, demoReview } from "@/lib/demo";
 import { applyEdit, buildDesign, type DesignNode, type FrameNode } from "@/lib/design";
+import { demoGuideChat } from "@/lib/guideDemo";
+import {
+  addRequiredSections,
+  applyChanges,
+  applyGuideToTemplate,
+  effectiveGuide,
+  emptyContent,
+  guideLogo,
+  guideText,
+  mergeContent,
+  withGuideWords,
+} from "@/lib/guides";
 import { dropshotPromptWithDNA, gptPromptWithDNA, parsePrices } from "@/lib/images";
 import { MIN_VIEWS, categoryRates, gradeOf, pickReferences, referenceText, summarize } from "@/lib/insights";
 import { CATEGORIES, CHANNELS, getCategory, getChannel } from "@/lib/presets";
@@ -263,4 +275,78 @@ test("성과 기반 개선: 기록 합산 · 제품군 평균 대비 등급 · �
   expect(text).toContain('1. 인트로 — "촉촉함 그대로"');
   expect(text).toContain("2. 구성");
   expect(text).not.toContain("A"); // 다른 제품의 이름은 넘기지 않음
+});
+
+test("디자인 가이드: 수정안 검증 · 브랜드/시리즈 병합 · 템플릿 적용", () => {
+  // 수정안: 범위·형식 검사, 목록 추가/빼기, 중복 무시
+  const { content, applied, rejected } = applyChanges(emptyContent(), [
+    { field: "colors.accent", op: "set", value: "#ABC" },
+    { field: "colors.bg", op: "set", value: "연두" },
+    { field: "visual.sizeScale", op: "set", value: "3" },
+    { field: "visual.headlineWeight", op: "set", value: "700" },
+    { field: "visual.align", op: "set", value: "right" },
+    { field: "voice.avoid", op: "add", value: "최저가" },
+    { field: "voice.avoid", op: "add", value: "최저가" },
+    { field: "sections.required", op: "add", value: "브랜드 스토리" },
+  ]);
+  expect(content.visual.colors.accent).toBe("#aabbcc");
+  expect(content.visual.headlineWeight).toBe(700);
+  expect(content.voice.avoid).toEqual(["최저가"]);
+  expect(applied.length).toBeGreaterThanOrEqual(4);
+  expect(rejected.map((r) => r.change.field).sort()).toEqual(["colors.bg", "visual.align", "visual.sizeScale", "voice.avoid"]); // 중복 추가도 알려 줌
+  const removed = applyChanges(content, [{ field: "voice.avoid", op: "remove", value: "최저가" }]).content;
+  expect(removed.voice.avoid).toEqual([]);
+
+  // 시리즈: 비워 둔 값은 브랜드를 따르고, 목록은 합침
+  const brand = { ...emptyContent(), visual: { colors: { accent: "#111111", bg: "#fafafa" }, align: "left" as const } };
+  brand.voice.avoid = ["최저가"];
+  const series = { ...emptyContent(), visual: { colors: { accent: "#c0392b" } } };
+  series.voice.avoid = ["가성비"];
+  const merged = mergeContent(brand, series);
+  expect(merged.visual.colors).toMatchObject({ accent: "#c0392b", bg: "#fafafa" });
+  expect(merged.visual.align).toBe("left");
+  expect(merged.voice.avoid).toEqual(["최저가", "가성비"]);
+  const guides = [
+    { id: "g-brand", kind: "brand" as const, name: "B", content: brand },
+    { id: "g-series", kind: "series" as const, brandId: "g-brand", name: "S", content: series },
+  ];
+  expect(effectiveGuide(guides, "g-series")?.label).toBe("B › S");
+  expect(effectiveGuide(guides, "g-none")).toBeNull();
+
+  // 템플릿에 덮어쓰기: 색 · 정렬 · 글자 크기 배율 · 모서리
+  const t = TEMPLATES[0];
+  const g = { ...merged, visual: { ...merged.visual, sizeScale: 1.1, imageRadius: 12 } };
+  const out = applyGuideToTemplate(t, g);
+  expect(out.colors.accent).toBe("#c0392b");
+  expect(out.colors.text).toBe(t.colors.text);
+  expect(out.align).toBe("left");
+  expect(out.size.headline).toBe(Math.round(t.size.headline * 1.1));
+  expect(out.imageBleed).toBe(false);
+  expect(applyGuideToTemplate(t, null)).toBe(t);
+
+  // 로고 · 금지어 · 프롬프트 블록
+  expect(guideLogo(g)).toBeNull();
+  expect(guideLogo({ ...g, imagery: { ...g.imagery, logoImageId: "logo-abc123" } })).toEqual({ imageId: "logo-abc123", width: 160 });
+  expect(guideLogo({ ...g, imagery: { ...g.imagery, logoImageId: "logo-abc123", logoPosition: "none" } })).toBeNull();
+  expect(withGuideWords(getCategory("living"), g).riskyWords).toContain("가성비");
+  expect(guideText(g, "B › S", "copy")).toContain("가성비");
+  expect(guideText(emptyContent(), "빈 가이드", "plan")).toBe("");
+
+  // 꼭 넣을 섹션: 없는 것만 끝에 더함
+  const req = { ...emptyContent(), sections: { required: ["브랜드 스토리", "인트로"] } };
+  const base = [{ id: "a", name: "인트로", goal: "", keyMessage: "", materials: [] as string[] }];
+  const withReq = addRequiredSections(base, req, (name, i) => ({ id: `n${i}`, name, goal: "", keyMessage: "", materials: [] }));
+  expect(withReq.map((s) => s.name)).toEqual(["인트로", "브랜드 스토리"]);
+});
+
+test("디자인 가이드 데모 챗봇: 색 · 금지어 · 섹션 · 정렬", () => {
+  expect(demoGuideChat("포인트 색을 #1a3d7c로").changes).toEqual([expect.objectContaining({ field: "colors.accent", value: "#1a3d7c" })]);
+  expect(demoGuideChat("배경은 #ffffff").changes[0].field).toBe("colors.bg");
+  expect(demoGuideChat('금지어에 "최저가", "무조건" 추가').changes.map((c) => [c.field, c.value])).toEqual([
+    ["voice.avoid", "최저가"],
+    ["voice.avoid", "무조건"],
+  ]);
+  expect(demoGuideChat('꼭 넣을 섹션 "브랜드 스토리"').changes[0].field).toBe("sections.required");
+  expect(demoGuideChat("왼쪽 정렬로 해 줘").changes[0]).toMatchObject({ field: "visual.align", value: "left" });
+  expect(demoGuideChat("안녕").changes).toEqual([]);
 });

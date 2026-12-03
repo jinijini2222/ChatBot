@@ -6,6 +6,8 @@ import { MIN_VIEWS, REFERENCE_RULES, gradeOf, referenceText, summarize } from "@
 import { projectsWithPerf, readEntries, referencesFor } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { improveSystemPrompt } from "@/lib/prompts";
+import { guideText } from "@/lib/guides";
+import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ImproveSchema, type SectionCopy } from "@/lib/schemas";
 import { loadProject, storageDriver, validId } from "@/lib/store";
 
@@ -42,6 +44,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     return NextResponse.json(demoImprove(sections, perf, grade, avg?.rate ?? null, references[0] ?? null));
   }
 
+  const guide = await loadEffectiveGuide(state.guideId);
   const page = sections
     .map((s, i) =>
       [
@@ -72,7 +75,7 @@ export async function POST(_req: Request, ctx: Ctx) {
           role: "user",
           content: `<성과>\n${numbers}\n</성과>\n\n<지금 상세페이지>\n${page}\n</지금 상세페이지>\n\n${
             references.length ? `<참고 페이지>\n${REFERENCE_RULES}\n\n${referenceText(references)}\n</참고 페이지>\n\n` : ""
-          }전환율을 높이기 위해 고칠 곳을 효과가 클 것부터 3~6개 제안하세요.`,
+          }${guide ? `${guideText(guide.content, guide.label, "copy")}\n고칠 카피도 이 가이드를 지키세요.\n\n` : ""}전환율을 높이기 위해 고칠 곳을 효과가 클 것부터 3~6개 제안하세요.`,
         },
       ],
     });

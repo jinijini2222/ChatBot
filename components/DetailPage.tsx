@@ -19,10 +19,12 @@ interface Props {
   width: number;
   editable: boolean;
   onChange: (plan: EditablePlan) => void;
+  /** 디자인 가이드의 로고 */
+  logo?: { imageId: string; width: number } | null;
 }
 
-export default function DetailPage({ plan, category, template, width, editable, onChange }: Props) {
-  const root = buildDesign(plan, category, template, width);
+export default function DetailPage({ plan, category, template, width, editable, onChange, logo }: Props) {
+  const root = buildDesign(plan, category, template, width, logo);
   const onEdit = plan && editable ? (key: EditKey, value: string) => onChange(applyEdit(plan, key, value)) : undefined;
   return (
     <div data-detail-page style={{ width, fontFamily: PAGE_FONT, wordBreak: "keep-all", overflowWrap: "break-word" }}>
@@ -116,7 +118,12 @@ function Text({ node, style, onEdit }: { node: TextNode; style: CSSProperties; o
 
 function Picture({ node, style }: { node: ImageNode; style: CSSProperties }) {
   const url = useImageUrl(node.imageId);
-  const box: CSSProperties = { ...style, borderRadius: node.radius, overflow: "hidden" };
+  const box: CSSProperties = {
+    ...style,
+    borderRadius: node.radius,
+    overflow: "hidden",
+    ...(node.fixedWidth ? { width: node.fixedWidth, flex: "0 0 auto" } : {}),
+  };
   if (url) {
     return (
       <div style={box}>
@@ -135,7 +142,7 @@ function Picture({ node, style }: { node: ImageNode; style: CSSProperties }) {
         alignItems: "center",
         justifyContent: "center",
         textAlign: "center",
-        padding: node.labelSize * 2,
+        padding: node.fixedWidth ? 0 : node.labelSize * 2,
         boxSizing: "border-box",
         color: node.labelColor,
         fontSize: node.labelSize,

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import CopyEditor from "./CopyEditor";
+import GuideManager from "./GuideManager";
 import ImageEditor, { needsImage } from "./ImageEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
@@ -18,6 +19,7 @@ import { dismissedNotes, openIssues, reviewDone, toReview } from "@/lib/review";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
 import { newProjectId, uploadImages } from "@/lib/sync";
 import { RECOMMENDED, type TemplateId } from "@/lib/templates";
+import { effectiveGuide, withGuideWords, type GuideSummary } from "@/lib/guides";
 import type { ContextItem, ContextKind, EditablePlan, ReviewOutput, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
@@ -84,6 +86,10 @@ export default function Workspace({
   /** 기획에 참고할 잘 팔린 페이지 (작업 ID) */
   const [referenceIds, setReferenceIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<TemplateId>(RECOMMENDED.beauty);
+  /** 디자인 가이드 (브랜드 또는 제품 시리즈) */
+  const [guideId, setGuideId] = useState("");
+  const [guides, setGuides] = useState<GuideSummary[]>([]);
+  const [showGuides, setShowGuides] = useState(false);
   const [spentUsd, setSpentUsd] = useState(0);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
   /** 모바일에서 채팅을 보고 있는지 (데스크톱은 항상 둘 다 보임) */
@@ -93,7 +99,9 @@ export default function Workspace({
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const category = getCategory(categoryId);
+  const guide = effectiveGuide(guides, guideId);
+  /** 가이드 금지어까지 더한 제품군 (카피 위험 표현 검사용) */
+  const category = withGuideWords(getCategory(categoryId), guide?.content);
   const channel = getChannel(channelId);
   const started = messages.some((m) => m.role === "user") || context.length > 0;
   const analyzing = context.some((c) => c.status === "analyzing");
@@ -108,6 +116,7 @@ export default function Workspace({
     categoryId: CategoryId;
     channelId: ChannelId;
     templateId?: TemplateId;
+    guideId?: string;
     messages: Message[];
     context?: ContextItem[];
     plan?: EditablePlan | null;
@@ -118,6 +127,7 @@ export default function Workspace({
     setCategoryId(saved.categoryId);
     setChannelId(saved.channelId);
     setTemplateId(saved.templateId ?? RECOMMENDED[saved.categoryId] ?? "minimal");
+    setGuideId(saved.guideId ?? "");
     setMessages(saved.messages);
     setContext((saved.context ?? []).filter((c) => c.status === "done"));
     // 저장 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
@@ -150,11 +160,11 @@ export default function Workspace({
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, messages, context, plan, cost }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost }));
     } catch {
       /* 저장 공간 부족 등은 무시 */
     }
-  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, cost]);
+  }, [loaded, projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost]);
 
   // 서버 자동 저장: 마지막 변경 2초 뒤
   const snapshotRef = useRef<() => Record<string, unknown> | null>(() => null);
@@ -165,6 +175,7 @@ export default function Workspace({
           categoryId,
           channelId,
           templateId,
+          guideId: guideId || undefined,
           messages: messages.filter((m) => m.content.trim()),
           context: context.filter((c) => c.status === "done"),
           plan,
@@ -203,7 +214,24 @@ export default function Workspace({
     const timer = setTimeout(() => void saveNow(), 2000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, projectId, categoryId, channelId, templateId, messages, context, plan, cost, busy]);
+  }, [loaded, projectId, categoryId, channelId, templateId, guideId, messages, context, plan, cost, busy]);
+
+  // 디자인 가이드 목록 (서버 저장소가 있을 때)
+  async function loadGuides() {
+    if (storage === "none") return;
+    try {
+      const res = await fetch("/api/guides");
+      if (!res.ok) return;
+      const data = await res.json();
+      setGuides(data.guides ?? []);
+    } catch {
+      /* 가이드 없이 계속 */
+    }
+  }
+  useEffect(() => {
+    void loadGuides();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 구글 시트의 "열기" 링크(/?project=작업ID)로 들어오면 그 작업을 엽니다
   useEffect(() => {
@@ -431,6 +459,7 @@ export default function Workspace({
           context: doneContext(),
           category: categoryId,
           channel: channelId,
+          guideId: guideId || undefined,
           referenceIds: plan ? plan.basedOn?.map((r) => r.id) : referenceIds,
         }),
       });
@@ -464,7 +493,7 @@ export default function Workspace({
     const res = await fetch("/api/copy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, ...payload }),
+      body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, guideId: guideId || undefined, ...payload }),
     });
     if (await handleUnauthorized(res)) throw new Error("로그인이 필요합니다.");
     addHeaderCost(res);
@@ -527,6 +556,7 @@ export default function Workspace({
           context: doneContext(),
           category: categoryId,
           channel: channelId,
+          guideId: guideId || undefined,
           images,
           dismissed: dismissedNotes(plan),
         }),
@@ -581,7 +611,7 @@ export default function Workspace({
       const res = await fetch("/api/images/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, category: categoryId, channel: channelId, hasReference: Boolean(reference) }),
+        body: JSON.stringify({ plan, category: categoryId, channel: channelId, guideId: guideId || undefined, hasReference: Boolean(reference) }),
       });
       if (await handleUnauthorized(res)) return;
       addHeaderCost(res);
@@ -720,6 +750,14 @@ export default function Workspace({
 
   return (
     <div className="flex h-full flex-col">
+      {showGuides && (
+        <GuideManager
+          category={category}
+          templateId={templateId}
+          onClose={() => setShowGuides(false)}
+          onChanged={() => void loadGuides()}
+        />
+      )}
       {showProjects && (
         <ProjectList
           currentId={projectId}
@@ -787,6 +825,30 @@ export default function Workspace({
               </option>
             ))}
           </select>
+          {storage !== "none" && (
+            <>
+              <select
+                aria-label="디자인 가이드"
+                value={guide ? guideId : ""}
+                onChange={(e) => setGuideId(e.target.value)}
+                className="max-w-[11rem] rounded-lg border border-gray-300 bg-white px-2.5 py-1.5"
+                title="고른 브랜드·시리즈 가이드가 기획·카피·이미지·검수와 상세페이지 디자인에 자동으로 들어가요"
+              >
+                <option value="">가이드 없음</option>
+                {guides
+                  .filter((g) => g.kind === "brand")
+                  .flatMap((b) => [b, ...guides.filter((s) => s.brandId === b.id)])
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.kind === "series" ? `　${effectiveGuide(guides, g.id)?.label}` : g.name}
+                    </option>
+                  ))}
+              </select>
+              <button onClick={() => setShowGuides(true)} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">
+                🎨 디자인 가이드
+              </button>
+            </>
+          )}
           {cost.claude + cost.images > 0 && (
             <span
               className="text-xs text-gray-500"
@@ -1032,6 +1094,7 @@ export default function Workspace({
                 templateId={templateId}
                 onTemplate={setTemplateId}
                 onChange={setPlan}
+                guide={guide}
               />
             ) : rightTab === "copy" && plan ? (
               <CopyEditor

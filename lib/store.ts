@@ -121,6 +121,8 @@ export interface ProjectState {
   categoryId: string;
   channelId: string;
   templateId?: string;
+  /** 디자인 가이드 (브랜드·시리즈) */
+  guideId?: string;
   messages: unknown[];
   context: unknown[];
   plan: {

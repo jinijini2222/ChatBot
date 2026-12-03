@@ -9,6 +9,7 @@ import { CHANNEL_SPECS, type ChannelSpec } from "@/lib/channelSpecs";
 import type { Category, Channel } from "@/lib/presets";
 import type { EditablePlan } from "@/lib/schemas";
 import { RECOMMENDED, TEMPLATES, getTemplate, type TemplateId } from "@/lib/templates";
+import { applyGuideToTemplate, guideLogo, guideTemplateId, type EffectiveGuide } from "@/lib/guides";
 
 interface Props {
   category: Category;
@@ -17,10 +18,16 @@ interface Props {
   templateId: TemplateId;
   onTemplate: (id: TemplateId) => void;
   onChange: (plan: EditablePlan) => void;
+  /** 고른 디자인 가이드 (색·글자·정렬·로고를 템플릿 위에 덮어씀) */
+  guide?: EffectiveGuide | null;
 }
 
-export default function Preview({ category, channel, plan, templateId, onTemplate, onChange }: Props) {
-  const template = getTemplate(templateId);
+export default function Preview({ category, channel, plan, templateId, onTemplate, onChange, guide }: Props) {
+  const g = guide?.content ?? null;
+  const lockedTemplate = g?.visual.baseTemplate;
+  const activeTemplateId = guideTemplateId(g, templateId);
+  const template = applyGuideToTemplate(getTemplate(activeTemplateId), g);
+  const logo = guideLogo(g);
   const width = channel.width;
   const frameRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -126,7 +133,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
     setExporting("figma");
     setError("");
     try {
-      const file = await buildFigmaFile(buildDesign(plan, category, template, width), {
+      const file = await buildFigmaFile(buildDesign(plan, category, template, width, logo), {
         name: `${plan?.productName ?? "상세페이지"} · ${template.label} · ${width}px`,
         width,
         template: template.id,
@@ -148,7 +155,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
     setPsdProgress("");
     try {
       const { buildPsd } = await import("@/lib/psdExport");
-      const blob = await buildPsd(page, buildDesign(plan, category, template, width), ratio, (done, total) =>
+      const blob = await buildPsd(page, buildDesign(plan, category, template, width, logo), ratio, (done, total) =>
         setPsdProgress(`${Math.round((done / total) * 100)}%`),
       );
       download(blob, `${baseName}${ratio > 1 ? `@${ratio}x` : ""}.psd`);
@@ -211,9 +218,12 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
               key={t.id}
               onClick={() => onTemplate(t.id)}
               title={t.description}
-              aria-pressed={t.id === templateId}
-              className={`rounded-lg p-1.5 text-left ring-1 transition ${
-                t.id === templateId ? "ring-2 ring-brand" : "ring-gray-200 hover:ring-gray-400"
+              disabled={Boolean(lockedTemplate)}
+              aria-pressed={t.id === activeTemplateId}
+              className={`rounded-lg p-1.5 text-left ring-1 transition disabled:cursor-not-allowed ${
+                lockedTemplate && t.id !== activeTemplateId ? "opacity-40 " : ""
+              }${
+                t.id === activeTemplateId ? "ring-2 ring-brand" : "ring-gray-200 hover:ring-gray-400"
               }`}
             >
               <span className="flex h-10 overflow-hidden rounded-md" aria-hidden>
@@ -229,6 +239,11 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
           ))}
         </div>
         <p className="mt-2 text-xs text-gray-500">{template.description} · 템플릿을 바꿔도 내용은 그대로예요.</p>
+        {guide && (
+          <p className="mt-1.5 rounded-md bg-brand-soft px-2.5 py-1.5 text-xs text-brand" data-guide-applied>
+            🎨 디자인 가이드 <b>{guide.label}</b> 적용 중{lockedTemplate ? " · 가이드가 기본 템플릿을 정해 두었어요" : " · 색·글자 크기·정렬이 템플릿 위에 덮어써져요"}
+          </p>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-sm">
           {plan && (
@@ -352,7 +367,7 @@ export default function Preview({ category, channel, plan, templateId, onTemplat
       <div ref={frameRef} className="mx-auto w-full max-w-[600px]">
         <div className="overflow-hidden rounded-md shadow-sm" style={{ height: pageHeight * scale || undefined }}>
           <div ref={pageRef} style={{ width, transform: `scale(${scale})`, transformOrigin: "top left" }}>
-            <DetailPage plan={plan} category={category} template={template} width={width} editable={editing} onChange={onChange} />
+            <DetailPage plan={plan} category={category} template={template} width={width} editable={editing} onChange={onChange} logo={logo} />
           </div>
         </div>
         {plan && editing && <p className="mt-2 text-center text-xs text-gray-400">제목·소제목·본문·포인트를 눌러 바로 고칠 수 있어요.</p>}
