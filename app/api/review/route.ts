@@ -5,6 +5,8 @@ import { FALLBACK, MODEL, claude, contextText, costHeaders, errorMessage, hasCla
 import { demoReview } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { reviewSystemPrompt } from "@/lib/prompts";
+import { categoryFor, type WorkKind } from "@/lib/promo";
+
 import { guideText, withGuideWords } from "@/lib/guides";
 import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ReviewSchema, type ContextItem, type EditablePlan } from "@/lib/schemas";
@@ -17,6 +19,7 @@ const MAX_IMAGES = 12;
 const MAX_IMAGE_B64 = 400_000;
 
 interface ReviewRequest {
+  kind?: WorkKind;
   plan: EditablePlan;
   context?: ContextItem[];
   category: string;
@@ -31,7 +34,8 @@ interface ReviewRequest {
 export async function POST(request: Request) {
   const body = (await request.json()) as ReviewRequest;
   const plan = body.plan;
-  const category = getCategory(body.category);
+  const kind: WorkKind = body.kind === "promo" ? "promo" : "detail";
+  const category = categoryFor(kind, getCategory(body.category));
   const channel = getChannel(body.channel);
   if (!plan?.sections?.length) {
     return NextResponse.json({ error: "기획안의 섹션이 없습니다." }, { status: 400 });
@@ -84,7 +88,7 @@ export async function POST(request: Request) {
       max_tokens: 16000,
       ...FALLBACK,
       output_config: { effort: "high", format: betaZodOutputFormat(ReviewSchema) },
-      system: [{ type: "text", text: reviewSystemPrompt(category, channel), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: reviewSystemPrompt(category, channel, kind), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content }],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("검수를 하지 못했어요. 다시 시도해 주세요.");

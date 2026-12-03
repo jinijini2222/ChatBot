@@ -105,7 +105,13 @@ export interface PlanReference {
   title: string;
   conversion: number;
 }
-export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[]; review?: Review; basedOn?: PlanReference[] };
+export type EditablePlan = Omit<Plan, "sections"> & {
+  sections: PlanSection[];
+  review?: Review;
+  basedOn?: PlanReference[];
+  /** 기획전: 판매자가 준비한 내용으로 건너뛴 단계 */
+  skipped?: { plan?: boolean; copy?: boolean };
+};
 
 export type ContextKind = "image" | "pdf" | "sheet" | "url";
 

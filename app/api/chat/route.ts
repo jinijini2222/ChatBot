@@ -2,6 +2,8 @@ import { COST_SENTINEL, FALLBACK, MODEL, claude, contextText, errorMessage, hasC
 import { demoReply, demoStream } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
+import { categoryFor, type WorkKind } from "@/lib/promo";
+import { PROMO_DEMO_REPLIES } from "@/lib/promo";
 import { TEAM } from "@/lib/team";
 import type { ContextItem } from "@/lib/schemas";
 
@@ -13,11 +15,14 @@ interface ChatRequest {
   context?: ContextItem[];
   category: string;
   channel: string;
+  /** detail: 상세페이지 · promo: 기획전 */
+  kind?: WorkKind;
 }
 
 export async function POST(request: Request) {
   const body = (await request.json()) as ChatRequest;
-  const category = getCategory(body.category);
+  const kind: WorkKind = body.kind === "promo" ? "promo" : "detail";
+  const category = categoryFor(kind, getCategory(body.category));
   const channel = getChannel(body.channel);
   const messages = (body.messages ?? []).filter((m) => m.content.trim());
 
@@ -27,7 +32,9 @@ export async function POST(request: Request) {
   if (!hasClaudeKey()) {
     // 0번째 응답(인사)은 화면에 미리 표시되므로, 사용자 메시지 수가 곧 다음 단계 번호입니다.
     const turn = messages.filter((m) => m.role === "user").length;
-    return new Response(demoStream(demoReply(turn, category, channel)), {
+    const replies = PROMO_DEMO_REPLIES(category);
+    const text = kind === "promo" ? replies[Math.min(turn - 1, replies.length - 1)] : demoReply(turn, category, channel);
+    return new Response(demoStream(text), {
       headers: { ...headers, "X-Demo-Mode": "1" },
     });
   }
@@ -38,7 +45,7 @@ export async function POST(request: Request) {
     {
       type: "text" as const,
       // 말투(캐릭터)는 지침 뒤에 짧게 · 둘 다 캐시되어 비용 차이 거의 없음
-      text: `${planningSystemPrompt(category, channel)}\n\n## 말투\n${TEAM.planner.voice} 말투보다 위의 원칙(지어내지 않기 등)이 항상 우선입니다.`,
+      text: `${planningSystemPrompt(category, channel, kind)}\n\n## 말투\n${TEAM.planner.voice} 말투보다 위의 원칙(지어내지 않기 등)이 항상 우선입니다.`,
       cache_control: { type: "ephemeral" as const },
     },
     ...(attachments

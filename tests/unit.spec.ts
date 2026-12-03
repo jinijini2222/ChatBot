@@ -350,3 +350,62 @@ test("디자인 가이드 데모 챗봇: 색 · 금지어 · 섹션 · 정렬", 
   expect(demoGuideChat("왼쪽 정렬로 해 줘").changes[0]).toMatchObject({ field: "visual.align", value: "left" });
   expect(demoGuideChat("안녕").changes).toEqual([]);
 });
+
+test("기획전: 준비된 기획·카피 붙여 넣기 → 섹션·카피로 나눔 (비용 0)", async () => {
+  const { preparedPlan, skipCopy, PROMO_SECTIONS, promoCategory, categoryFor } = await import("@/lib/promo");
+  const { getChannel } = await import("@/lib/presets");
+  const channel = getChannel("smartstore");
+  const text = `기획전명: 여름 쿨 세일
+기간: 7/1 ~ 7/7
+타겟: 20~30대
+
+# 메인 배너
+여름 맞이 최대 50%
+단 7일
+
+# 혜택·쿠폰
+헤드: 5천 원 쿠폰
+- 1인 1회
+- 중복 불가
+본문: 3만 원 이상 구매 시`;
+  const p = preparedPlan(text, { skipCopy: true, channel, makeId: (i) => `x${i}` });
+  expect(p.productName).toBe("여름 쿨 세일");
+  expect(p.oneLiner).toBe("7/1 ~ 7/7");
+  expect(p.target).toBe("20~30대");
+  expect(p.skipped).toEqual({ plan: true, copy: true });
+  expect(p.sections.map((s) => [s.id, s.name])).toEqual([["x0", "메인 배너"], ["x1", "혜택·쿠폰"]]);
+  expect(p.sections[0].copy).toEqual({ headline: "여름 맞이 최대 50%", subhead: "단 7일", body: "", bullets: [] });
+  expect(p.sections[1].copy).toEqual({ headline: "5천 원 쿠폰", subhead: "", body: "3만 원 이상 구매 시", bullets: ["1인 1회", "중복 불가"] });
+
+  // 기획만 건너뛰기: 카피는 비워 두고 내용은 핵심 메시지로 (카피는 챗봇이 씀)
+  const planOnly = preparedPlan(text, { skipCopy: false, channel });
+  expect(planOnly.skipped).toEqual({ plan: true });
+  expect(planOnly.sections.every((s) => !s.copy)).toBe(true);
+  expect(planOnly.sections[0].keyMessage).toBe("여름 맞이 최대 50% / 단 7일");
+
+  // 제목 줄이 없으면 빈 줄로 나눈 덩어리를 기본 섹션 순서대로 · 비우면 기본 틀
+  const loose = preparedPlan("첫 화면 문구\n\n두 번째 덩어리", { skipCopy: true, channel });
+  expect(loose.sections.map((s) => s.name)).toEqual(PROMO_SECTIONS.slice(0, 2));
+  expect(preparedPlan("", { skipCopy: false, channel }).sections.map((s) => s.name)).toEqual(PROMO_SECTIONS);
+
+  // 카피만 건너뛰기: 이미 쓴 카피는 그대로, 빈 섹션엔 빈 칸
+  const skipped = skipCopy({ ...planOnly, sections: planOnly.sections.map((s, i) => (i === 0 ? { ...s, copy: { headline: "쓴 카피", subhead: "", body: "", bullets: [] } } : s)) });
+  expect(skipped.skipped).toEqual({ plan: true, copy: true });
+  expect(skipped.sections[0].copy?.headline).toBe("쓴 카피");
+  expect(skipped.sections[1].copy).toBeTruthy();
+
+  // 기획전용 제품군: 섹션 흐름·금지어
+  const { getCategory } = await import("@/lib/presets");
+  expect(promoCategory(getCategory("beauty")).sections).toEqual(PROMO_SECTIONS);
+  expect(promoCategory(getCategory("beauty")).riskyWords).toEqual(expect.arrayContaining(["치료", "역대 최저가"]));
+  expect(categoryFor("detail", getCategory("beauty")).sections).toEqual(getCategory("beauty").sections);
+
+  // 시트 링크·제목: 기획전은 /promo 로 열림
+  const { statusRow } = await import("@/lib/sheetRows");
+  const row = statusRow(
+    { id: "p-promo1", kind: "promo", title: "여름 쿨 세일", categoryId: "beauty", channelId: "smartstore", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", steps: { plan: true, copy: true, image: false }, sectionCount: 2 },
+    "https://app.example.com",
+  );
+  expect(row[1]).toBe("[기획전] 여름 쿨 세일");
+  expect(row[13]).toContain("https://app.example.com/promo?project=p-promo1");
+});

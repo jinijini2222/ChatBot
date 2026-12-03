@@ -6,6 +6,8 @@ import { MIN_VIEWS, REFERENCE_RULES, gradeOf, referenceText, summarize } from "@
 import { projectsWithPerf, readEntries, referencesFor } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { improveSystemPrompt } from "@/lib/prompts";
+import { categoryFor, type WorkKind } from "@/lib/promo";
+
 import { guideText } from "@/lib/guides";
 import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ImproveSchema, type SectionCopy } from "@/lib/schemas";
@@ -36,8 +38,9 @@ export async function POST(_req: Request, ctx: Ctx) {
   const { rates } = await projectsWithPerf();
   const avg = rates[state.categoryId];
   const grade = gradeOf(perf, avg);
-  const { references } = await referencesFor(state.categoryId, id, 1);
-  const category = getCategory(state.categoryId);
+  const kind: WorkKind = state.kind === "promo" ? "promo" : "detail";
+  const { references } = await referencesFor(state.categoryId, id, 1, kind);
+  const category = categoryFor(kind, getCategory(state.categoryId));
   const channel = getChannel(state.channelId);
 
   if (!hasClaudeKey()) {
@@ -69,7 +72,7 @@ export async function POST(_req: Request, ctx: Ctx) {
       max_tokens: 8000,
       ...FALLBACK,
       output_config: { effort: "medium", format: betaZodOutputFormat(ImproveSchema) },
-      system: [{ type: "text", text: improveSystemPrompt(category, channel), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: improveSystemPrompt(category, channel, kind), cache_control: { type: "ephemeral" } }],
       messages: [
         {
           role: "user",

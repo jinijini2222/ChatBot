@@ -4,6 +4,8 @@ import { FALLBACK, MODEL, claude, costHeaders, errorMessage, hasClaudeKey, usage
 import { demoImagePlan } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { imageSystemPrompt } from "@/lib/prompts";
+import { categoryFor, type WorkKind } from "@/lib/promo";
+
 import { guideText } from "@/lib/guides";
 import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ImagePlanSchema, type EditablePlan, type SectionImage } from "@/lib/schemas";
@@ -12,6 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 interface ImagePlanRequest {
+  kind?: WorkKind;
   plan: EditablePlan;
   category: string;
   guideId?: string;
@@ -55,7 +58,7 @@ export async function POST(request: Request) {
       system: [
         {
           type: "text",
-          text: imageSystemPrompt(getCategory(body.category), getChannel(body.channel)),
+          text: imageSystemPrompt(categoryFor(body.kind, getCategory(body.category)), getChannel(body.channel), body.kind === "promo" ? "promo" : "detail"),
           cache_control: { type: "ephemeral" },
         },
       ],

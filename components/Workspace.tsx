@@ -13,6 +13,7 @@ import Preview from "./Preview";
 import ProjectList from "./ProjectList";
 import ReferencePicker from "./ReferencePicker";
 import ReviewPanel from "./ReviewPanel";
+import PromoStart from "./PromoStart";
 import { addMonthlySpend, getMonthlySpend } from "@/lib/budget";
 import { demoReply } from "@/lib/demo";
 import { clearImages, deleteImage, getImage, saveImage } from "@/lib/imagedb";
@@ -24,6 +25,7 @@ import { newProjectId, uploadImages } from "@/lib/sync";
 import { RECOMMENDED, type TemplateId } from "@/lib/templates";
 import { effectiveGuide, withGuideWords, type GuideSummary } from "@/lib/guides";
 import { TEAM, noteMember } from "@/lib/team";
+import { WORK_KINDS, categoryFor, preparedPlan, promoGreeting, skipCopy, workKind, type WorkKind } from "@/lib/promo";
 import type { ContextItem, ContextKind, EditablePlan, ReviewOutput, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
@@ -34,12 +36,15 @@ interface Message {
 
 type RightTab = "plan" | "copy" | "image" | "review" | "preview";
 
-const STORAGE_KEY = "dp-workspace-v1";
+/** 상세페이지와 기획전은 이 브라우저에 따로 저장 */
+const STORAGE_KEYS: Record<WorkKind, string> = { detail: "dp-workspace-v1", promo: "dp-workspace-promo-v1" };
 const KIND_LABEL: Record<ContextKind, string> = { image: "사진", pdf: "PDF", sheet: "시트", url: "URL" };
 const KIND_ICON: Record<ContextKind, string> = { image: "🖼", pdf: "📄", sheet: "📊", url: "🔗" };
 
-function greeting(categoryId: CategoryId, channelId: ChannelId): Message {
-  return { role: "assistant", content: demoReply(0, getCategory(categoryId), getChannel(channelId)) };
+function greeting(kind: WorkKind, categoryId: CategoryId, channelId: ChannelId): Message {
+  const category = getCategory(categoryId);
+  const channel = getChannel(channelId);
+  return { role: "assistant", content: kind === "promo" ? promoGreeting(category, channel) : demoReply(0, category, channel) };
 }
 
 interface Cost {
@@ -52,12 +57,15 @@ const COST_SENTINEL = "\u0000COST:";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export default function Workspace({
+  kind = "detail",
   demoMode,
   authEnabled,
   imageSettings,
   storage,
   sheetUrl = null,
 }: {
+  /** detail: 상세페이지 · promo: 기획전 (챗봇·작업·작업 목록이 따로) */
+  kind?: WorkKind;
   demoMode: boolean;
   authEnabled: boolean;
   imageSettings: ImageSettings;
@@ -76,7 +84,7 @@ export default function Workspace({
   const addHeaderCost = (res: Response) => addCost("claude", Number(res.headers.get("X-Cost-Usd")) || 0);
   const [categoryId, setCategoryId] = useState<CategoryId>("beauty");
   const [channelId, setChannelId] = useState<ChannelId>("smartstore");
-  const [messages, setMessages] = useState<Message[]>(() => [greeting("beauty", "smartstore")]);
+  const [messages, setMessages] = useState<Message[]>(() => [greeting(kind, "beauty", "smartstore")]);
   const [context, setContext] = useState<ContextItem[]>([]);
   const [plan, setPlan] = useState<EditablePlan | null>(null);
   const [input, setInput] = useState("");
@@ -107,7 +115,9 @@ export default function Workspace({
 
   const guide = effectiveGuide(guides, guideId);
   /** 가이드 금지어까지 더한 제품군 (카피 위험 표현 검사용) */
-  const category = withGuideWords(getCategory(categoryId), guide?.content);
+  const category = withGuideWords(categoryFor(kind, getCategory(categoryId)), guide?.content);
+  const STORAGE_KEY = STORAGE_KEYS[kind];
+  const promo = kind === "promo";
   const baseChannel = getChannel(channelId);
   /** 채널이 여러 폭을 허용하면 고른 폭으로 (예: 기타 오픈마켓 860 · 1280 · 900 · 720) */
   const channel = pageWidth && baseChannel.widths?.includes(pageWidth) ? { ...baseChannel, width: pageWidth } : baseChannel;
@@ -139,6 +149,7 @@ export default function Workspace({
   /** 저장된 작업(브라우저 또는 서버)을 화면에 펼칩니다 */
   function applyState(saved: {
     id?: string;
+    kind?: WorkKind;
     categoryId: CategoryId;
     channelId: ChannelId;
     templateId?: TemplateId;
@@ -200,6 +211,7 @@ export default function Workspace({
     started && projectId
       ? {
           id: projectId,
+          ...(promo ? { kind: "promo" } : {}),
           categoryId,
           channelId,
           templateId,
@@ -283,6 +295,12 @@ export default function Workspace({
       if (await handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+      // 다른 종류(상세페이지 ↔ 기획전) 작업이면 그쪽 화면에서 엽니다
+      const dataKind: WorkKind = data.kind === "promo" ? "promo" : "detail";
+      if (dataKind !== kind) {
+        window.location.href = `${workKind(dataKind).path}?project=${encodeURIComponent(id)}`;
+        return;
+      }
       applyState(data);
       setSaveState("saved");
       setShowProjects(false);
@@ -308,7 +326,7 @@ export default function Workspace({
   }, [messages]);
 
   function reset(nextCategory = categoryId, nextChannel = channelId) {
-    setMessages([greeting(nextCategory, nextChannel)]);
+    setMessages([greeting(kind, nextCategory, nextChannel)]);
     setContext([]);
     setPlan(null);
     setCost(ZERO_COST);
@@ -370,6 +388,7 @@ export default function Workspace({
           context: doneContext(),
           category: categoryId,
           channel: channelId,
+          kind,
         }),
       });
       if (await handleUnauthorized(res)) return;
@@ -490,7 +509,8 @@ export default function Workspace({
           category: categoryId,
           channel: channelId,
           guideId: guideId || undefined,
-          referenceIds: plan ? plan.basedOn?.map((r) => r.id) : referenceIds,
+          kind,
+          referenceIds: promo ? undefined : plan ? plan.basedOn?.map((r) => r.id) : referenceIds,
         }),
       });
       if (await handleUnauthorized(res)) return;
@@ -514,6 +534,34 @@ export default function Workspace({
     }
   }
 
+  // ---------- 기획전: 준비된 기획·카피로 건너뛰기 ----------
+
+  function startPrepared(text: string, withCopy: boolean) {
+    if (plan && !confirm("지금 기획안을 붙여 넣은 내용으로 바꿀까요?")) return;
+    const next = preparedPlan(text, { skipCopy: withCopy, channel });
+    setPlan(next);
+    setRightTab(withCopy ? "image" : "copy");
+    setMobileChat(false);
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "note",
+        content: withCopy
+          ? `⏭️ 기획안을 준비된 기획·카피로 만들었어요 (섹션 ${next.sections.length}개). **1 기획 · 2 카피**는 건너뛰고 **이미지** 단계로 가요. 문구는 카피 탭에서 고칠 수 있어요.`
+          : `⏭️ 기획안을 준비된 기획으로 만들었어요 (섹션 ${next.sections.length}개). **카피** 탭에서 **전체 카피 만들기**를 누르세요.`,
+      },
+    ]);
+  }
+
+  function skipCopyStep() {
+    if (!plan) return;
+    setPlan(skipCopy(plan));
+    setMessages((prev) => [
+      ...prev,
+      { role: "note", content: "⏭️ 카피 단계를 건너뛰었어요. 정해진 문구를 **카피** 탭 칸에 직접 넣어 주세요." },
+    ]);
+  }
+
   const doneContext = () =>
     context.filter((c) => c.status === "done").map(({ thumb: _thumb, refImageId: _ref, ...c }) => c);
 
@@ -523,7 +571,7 @@ export default function Workspace({
     const res = await fetch("/api/copy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, guideId: guideId || undefined, ...payload }),
+      body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, guideId: guideId || undefined, kind, ...payload }),
     });
     if (await handleUnauthorized(res)) throw new Error("로그인이 필요합니다.");
     addHeaderCost(res);
@@ -587,6 +635,7 @@ export default function Workspace({
           category: categoryId,
           channel: channelId,
           guideId: guideId || undefined,
+          kind,
           images,
           dismissed: dismissedNotes(plan),
         }),
@@ -641,7 +690,7 @@ export default function Workspace({
       const res = await fetch("/api/images/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan, category: categoryId, channel: channelId, guideId: guideId || undefined, hasReference: Boolean(reference) }),
+        body: JSON.stringify({ plan, category: categoryId, channel: channelId, guideId: guideId || undefined, kind, hasReference: Boolean(reference) }),
       });
       if (await handleUnauthorized(res)) return;
       addHeaderCost(res);
@@ -790,6 +839,7 @@ export default function Workspace({
       )}
       {showProjects && (
         <ProjectList
+          kind={kind}
           currentId={projectId}
           onClose={() => setShowProjects(false)}
           onOpen={(id) => void openProject(id)}
@@ -799,11 +849,32 @@ export default function Workspace({
         />
       )}
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white px-5 py-3">
-        <h1 className="mr-2 font-bold">상세페이지 챗봇</h1>
+        <h1 className="sr-only">{workKind(kind).title}</h1>
+        {/* 상세페이지 · 기획전: 챗봇과 작업이 따로 */}
+        <nav aria-label="작업 종류" className="mr-1 flex gap-1 rounded-lg bg-gray-100 p-1">
+          {WORK_KINDS.map((k) => (
+            <a
+              key={k.id}
+              href={k.path}
+              aria-current={k.id === kind ? "page" : undefined}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (k.id === kind) return;
+                if (started) await saveNow();
+                window.location.href = k.path;
+              }}
+              className={`rounded-md px-3 py-1 text-sm font-bold ${
+                k.id === kind ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              {k.label}
+            </a>
+          ))}
+        </nav>
         <ol className="flex items-center gap-1 text-xs font-medium">
           {[
-            { label: "1 기획", done: Boolean(plan) },
-            { label: "2 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
+            { label: "1 기획", done: Boolean(plan), skipped: plan?.skipped?.plan },
+            { label: "2 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)), skipped: plan?.skipped?.copy },
             { label: "3 이미지", done: imagesDone },
             { label: "4 검수", done: reviewDone(plan) },
           ].map((step, i, all) => {
@@ -817,7 +888,7 @@ export default function Workspace({
               >
                 <span className="mr-1 font-bold">{step.label.split(" ")[0]}</span>
                 {step.label.split(" ")[1]}
-                {step.done && " ✓"}
+                {"skipped" in step && step.skipped ? " 건너뜀" : step.done && " ✓"}
               </li>
             );
           })}
@@ -1061,7 +1132,7 @@ export default function Workspace({
                   }
                 }}
                 rows={2}
-                placeholder="제품에 대해 알려주세요 (Enter 전송, Shift+Enter 줄바꿈)"
+                placeholder={promo ? "기획전에 대해 알려주세요 (Enter 전송, Shift+Enter 줄바꿈)" : "제품에 대해 알려주세요 (Enter 전송, Shift+Enter 줄바꿈)"}
                 className="flex-1 resize-none rounded-xl border border-gray-300 px-3 py-2.5 outline-none focus:border-brand"
               />
               <button
@@ -1152,6 +1223,15 @@ export default function Workspace({
                 onWidth={(w) => setPageWidth(w === baseChannel.width ? undefined : w)}
               />
             ) : rightTab === "copy" && plan ? (
+              <>
+              {promo && !plan.skipped?.copy && !plan.sections.every((s) => s.copy) && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3 text-sm" data-skip-copy>
+                  <span className="text-gray-600">카피가 이미 정해져 있나요? 챗봇 없이 칸에 직접 넣을 수 있어요.</span>
+                  <button onClick={skipCopyStep} className="rounded-lg border border-gray-300 px-3 py-1.5 font-medium hover:bg-gray-50">
+                    ⏭️ 카피 건너뛰기
+                  </button>
+                </div>
+              )}
               <CopyEditor
                 plan={plan}
                 category={category}
@@ -1160,6 +1240,7 @@ export default function Workspace({
                 onGenerateAll={() => void generateAllCopy()}
                 requestAlternatives={requestAlternatives}
               />
+              </>
             ) : rightTab === "image" && plan ? (
               <ImageEditor
                 plan={plan}
@@ -1186,14 +1267,15 @@ export default function Workspace({
               <PlanEditor plan={plan} onChange={setPlan} />
             ) : (
               <div className="mx-auto mt-2 max-w-md text-center text-sm text-gray-500">
+                {promo && <PromoStart onStart={startPrepared} />}
                 <TeamRoom activity={activity} />
-                <p className="mt-5 text-base font-semibold text-gray-700">아직 기획안이 없어요</p>
+                <p className="mt-5 text-base font-semibold text-gray-700">아직 {promo ? "기획전 기획안" : "기획안"}이 없어요</p>
                 <p className="mt-2 leading-relaxed">
-                  채팅에서 제품 이야기를 나누고 사진·문서·참고 URL을 올린 뒤
+                  {promo ? "채팅에서 기획전 이름·기간·혜택·참여 상품을 나눈 뒤" : "채팅에서 제품 이야기를 나누고 사진·문서·참고 URL을 올린 뒤"}
                   <br />
-                  <b>📋 기획안 만들기</b>를 누르면 정보 요약, 제품 DNA, 섹션 구성안이 여기에 정리됩니다.
+                  <b>📋 기획안 만들기</b>를 누르면 {promo ? "기획전 요약과 섹션 구성안이" : "정보 요약, 제품 DNA, 섹션 구성안이"} 여기에 정리됩니다.
                 </p>
-                {storage !== "none" && (
+                {storage !== "none" && !promo && (
                   <ReferencePicker
                     categoryId={categoryId}
                     categoryLabel={category.label}

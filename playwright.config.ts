@@ -45,7 +45,7 @@ export default defineConfig({
     { name: "unit", testMatch: /unit\.spec\.ts/ },
     {
       name: "app",
-      testMatch: /(flow|mobile|storage|review|psd|channel|sheets|insights|guides)\.spec\.ts/,
+      testMatch: /(flow|mobile|storage|review|psd|channel|sheets|insights|guides|promo)\.spec\.ts/,
       use: { baseURL: `http://localhost:${OPEN_PORT}`, viewport: { width: 1440, height: 900 } },
     },
     {

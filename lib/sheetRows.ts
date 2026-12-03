@@ -32,10 +32,10 @@ export const kst = (iso: string) =>
   new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Seoul", hour12: false }).slice(0, 16);
 
 export function statusRow(meta: ProjectMeta, appOrigin: string): (string | number)[] {
-  const link = `${appOrigin}/?project=${encodeURIComponent(meta.id)}`;
+  const link = `${appOrigin}${meta.kind === "promo" ? "/promo" : "/"}?project=${encodeURIComponent(meta.id)}`;
   return [
     meta.id,
-    cellText(meta.title),
+    cellText(meta.kind === "promo" ? `[기획전] ${meta.title}` : meta.title),
     label(CATEGORIES, meta.categoryId),
     label(CHANNELS, meta.channelId),
     meta.templateId ?? "",

@@ -7,6 +7,7 @@ import { getTemplate } from "@/lib/templates";
 
 export interface ProjectMeta {
   id: string;
+  kind?: "detail" | "promo";
   title: string;
   categoryId: string;
   channelId: string;
@@ -27,6 +28,8 @@ const GRADE_STYLE = {
 } as const;
 
 interface Props {
+  /** 상세페이지·기획전 작업은 목록도 따로 */
+  kind?: "detail" | "promo";
   currentId: string;
   onClose: () => void;
   onOpen: (id: string) => void;
@@ -45,7 +48,7 @@ function when(iso: string) {
   return new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
 }
 
-export default function ProjectList({ currentId, onClose, onOpen, onNew, onDeletedCurrent, sheetUrl }: Props) {
+export default function ProjectList({ kind = "detail", currentId, onClose, onOpen, onNew, onDeletedCurrent, sheetUrl }: Props) {
   const [perfId, setPerfId] = useState("");
   const [projects, setProjects] = useState<ProjectMeta[] | null>(null);
   const [error, setError] = useState("");
@@ -104,6 +107,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
   }
 
   const shown = (projects ?? [])
+    .filter((p) => (p.kind ?? "detail") === kind)
     .filter((p) => !query.trim() || p.title.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => (sort === "conversion" ? (b.perf?.conversion ?? -1) - (a.perf?.conversion ?? -1) : 0));
 
@@ -116,7 +120,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-gray-200 bg-white px-5 py-3">
-          <h2 className="font-bold">작업 목록</h2>
+          <h2 className="font-bold">{kind === "promo" ? "기획전 작업 목록" : "작업 목록"}</h2>
           {sheetUrl && (
             <a href={sheetUrl} target="_blank" rel="noreferrer" className="text-xs text-emerald-700 underline">
               구글 시트 열기 ↗
@@ -139,7 +143,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="제품명으로 찾기"
+            placeholder={kind === "promo" ? "기획전 이름으로 찾기" : "제품명으로 찾기"}
             className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-brand"
           />
           <select

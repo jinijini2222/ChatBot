@@ -104,6 +104,8 @@ export async function deleteFiles(pathnames: string[]) {
 
 export interface ProjectMeta {
   id: string;
+  /** detail: 상세페이지 · promo: 기획전 (없으면 상세페이지) */
+  kind?: "detail" | "promo";
   title: string;
   categoryId: string;
   channelId: string;
@@ -118,6 +120,7 @@ export interface ProjectMeta {
 
 export interface ProjectState {
   id: string;
+  kind?: "detail" | "promo";
   categoryId: string;
   channelId: string;
   templateId?: string;
@@ -143,7 +146,7 @@ const metaPath = (id: string) => `projects/${id}/meta.json`;
 function titleOf(state: ProjectState): string {
   const name = state.plan?.productName?.trim();
   if (name) return name;
-  const first = state.messages.find(
+  const first = (state.messages ?? []).find(
     (m): m is { role: string; content: string } =>
       typeof m === "object" && m !== null && (m as { role?: string }).role === "user",
   );
@@ -155,6 +158,7 @@ export function metaOf(state: ProjectState): ProjectMeta {
   const imageTargets = sections.filter((s) => s.image && s.image.shotType !== "이미지 없음");
   return {
     id: state.id,
+    ...(state.kind === "promo" ? { kind: "promo" as const } : {}),
     title: titleOf(state),
     categoryId: state.categoryId,
     channelId: state.channelId,

@@ -63,6 +63,8 @@ export function summarize(entries: PerfRecord[]): PerfSummary | null {
 export interface Scored {
   id: string;
   categoryId: string;
+  /** detail: 상세페이지 · promo: 기획전 (없으면 상세페이지) */
+  kind?: "detail" | "promo";
   perf?: PerfSummary | null;
 }
 
@@ -93,7 +95,9 @@ export function gradeOf(perf: PerfSummary | null | undefined, avg: { rate: numbe
 }
 
 /** 새 작업에 참고할 페이지: 같은 제품군에서 주문이 있고 평균 이상인 작업, 전환율 높은 순 */
-export function pickReferences<T extends Scored>(items: T[], categoryId: string, excludeId = "", limit = 3): T[] {
+export function pickReferences<T extends Scored>(all: T[], categoryId: string, excludeId = "", limit = 3, kind: "detail" | "promo" = "detail"): T[] {
+  // 상세페이지와 기획전은 서로 참고하지 않음
+  const items = all.filter((it) => (it.kind ?? "detail") === kind);
   const avg = categoryRates(items).get(categoryId);
   return items
     .filter((it) => it.categoryId === categoryId && it.id !== excludeId && qualified(it.perf) && it.perf.basisOrders > 0)

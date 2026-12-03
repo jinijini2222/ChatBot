@@ -14,7 +14,9 @@ export default async function proxy(request: NextRequest) {
   url.search = "";
   // 시트의 "열기" 링크처럼 작업을 여는 주소는 로그인 뒤 그대로 돌아가도록
   const project = request.nextUrl.searchParams.get("project");
-  if (request.nextUrl.pathname === "/" && project) url.searchParams.set("next", `/?project=${project}`);
+  const page = request.nextUrl.pathname === "/promo" ? "/promo" : request.nextUrl.pathname === "/" ? "/" : "";
+  if (page && project) url.searchParams.set("next", `${page}?project=${project}`);
+  else if (page === "/promo") url.searchParams.set("next", "/promo");
   return NextResponse.redirect(url);
 }
 

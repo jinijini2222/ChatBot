@@ -6,6 +6,8 @@ import { REFERENCE_RULES, referenceText } from "@/lib/insights";
 import { loadReferences } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { copySystemPrompt } from "@/lib/prompts";
+import { categoryFor, type WorkKind } from "@/lib/promo";
+
 import { guideText } from "@/lib/guides";
 import { loadEffectiveGuide } from "@/lib/guideStore";
 import {
@@ -30,11 +32,12 @@ interface CopyRequest {
   sectionId?: string;
   /** 대안을 만들 때 판매자 요청 (예: "더 짧게", "감성적으로") */
   instruction?: string;
+  kind?: WorkKind;
 }
 
 /** 카피에 필요한 기획안 정보만 추려 텍스트로 만듭니다 (제품 DNA는 이미지용이라 제외) */
 function planText(plan: EditablePlan, withCopy: boolean): string {
-  const { productDNA: _dna, sections, review: _review, basedOn: _basedOn, ...summary } = plan;
+  const { productDNA: _dna, sections, review: _review, basedOn: _basedOn, skipped: _skipped, ...summary } = plan;
   return JSON.stringify(
     {
       ...summary,
@@ -53,7 +56,8 @@ function planText(plan: EditablePlan, withCopy: boolean): string {
 
 export async function POST(request: Request) {
   const body = (await request.json()) as CopyRequest;
-  const category = getCategory(body.category);
+  const kind: WorkKind = body.kind === "promo" ? "promo" : "detail";
+  const category = categoryFor(kind, getCategory(body.category));
   const channel = getChannel(body.channel);
   const plan = body.plan;
   if (!plan?.sections?.length) {
@@ -83,7 +87,7 @@ export async function POST(request: Request) {
     references.length ? `\n\n<참고 페이지>\n${REFERENCE_RULES}\n\n${referenceText(references)}\n</참고 페이지>` : ""
   }${guideBlock ? `\n\n${guideBlock}` : ""
   }`;
-  const system = [{ type: "text" as const, text: copySystemPrompt(category, channel), cache_control: { type: "ephemeral" as const } }];
+  const system = [{ type: "text" as const, text: copySystemPrompt(category, channel, kind), cache_control: { type: "ephemeral" as const } }];
 
   try {
     if (body.mode === "all") {

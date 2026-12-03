@@ -60,9 +60,9 @@ async function digests(metas: MetaWithPerf[]): Promise<ReferenceDigest[]> {
 }
 
 /** 이 제품군에서 참고할 만한 잘 팔린 페이지 */
-export async function referencesFor(categoryId: string, excludeId = "", limit = 3) {
+export async function referencesFor(categoryId: string, excludeId = "", limit = 3, kind: "detail" | "promo" = "detail") {
   const { projects, rates } = await projectsWithPerf();
-  return { references: await digests(pickReferences(projects, categoryId, excludeId, limit)), categoryRate: rates[categoryId] ?? null };
+  return { references: await digests(pickReferences(projects, categoryId, excludeId, limit, kind)), categoryRate: rates[categoryId] ?? null };
 }
 
 /** 기획·카피 요청에 붙은 참고 페이지 id를 서버에서 다시 읽음 (브라우저가 보낸 내용은 믿지 않음) */
@@ -73,6 +73,6 @@ export async function loadReferences(ids: unknown, categoryId: string): Promise<
   const { projects } = await projectsWithPerf();
   const metas = wanted
     .map((id) => projects.find((p) => p.id === id))
-    .filter((m): m is MetaWithPerf => Boolean(m && m.categoryId === categoryId && m.perf));
+    .filter((m): m is MetaWithPerf => Boolean(m && m.categoryId === categoryId && (m.kind ?? "detail") === "detail" && m.perf));
   return digests(metas);
 }
