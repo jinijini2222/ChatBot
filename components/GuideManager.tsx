@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import DetailPage from "./DetailPage";
+import TeamAvatar from "./TeamAvatar";
+import { TEAM } from "@/lib/team";
 import { fileToBase64, prepareImage } from "@/lib/files";
 import {
   COLOR_KEYS,
@@ -178,7 +180,8 @@ export default function GuideManager({ category, templateId, onClose, onChanged 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-5 py-3 lg:rounded-t-2xl">
-          <h2 className="font-bold">디자인 가이드</h2>
+          <TeamAvatar id="guide" size={30} />
+          <h2 className="font-bold">디자인 가이드 <span className="text-xs font-normal text-gray-500">· 담당 {TEAM.guide.name}</span></h2>
           <p className="hidden text-xs text-gray-500 sm:block">브랜드 · 제품 시리즈별 색 · 글꼴 · 말투 · 이미지 · 섹션 규칙. 작업에서 고르면 상세페이지에 자동으로 들어가요.</p>
           <button onClick={onClose} className="ml-auto px-2 py-1 text-gray-500 hover:text-gray-800" aria-label="닫기">
             ✕
@@ -448,7 +451,11 @@ function GuideChat({
       <div className="flex-1 space-y-3">
         {messages.length === 0 && (
           <div className="rounded-xl bg-white p-4 text-sm leading-relaxed text-gray-600 shadow-sm ring-1 ring-black/5">
-            <p className="font-semibold text-gray-800">말로 가이드를 고쳐요</p>
+            <p className="flex items-center gap-2 font-semibold text-gray-800">
+              <TeamAvatar id="guide" size={30} />
+              {TEAM.guide.name}: &ldquo;{TEAM.guide.line}&rdquo;
+            </p>
+            <p className="mt-2 font-semibold text-gray-800">말로 가이드를 고쳐요</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
               <li>&quot;포인트 색을 더 진한 남색으로, 제목은 조금 더 굵게&quot;</li>
               <li>&quot;금지어에 &apos;최저가&apos;, &apos;무조건&apos; 추가해 줘&quot;</li>
@@ -460,7 +467,8 @@ function GuideChat({
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "flex justify-end" : ""}>
+          <div key={i} className={m.role === "user" ? "flex justify-end" : "flex items-start gap-2"}>
+            {m.role === "assistant" && <TeamAvatar id="guide" size={30} className="mt-0.5" />}
             <div className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${m.role === "user" ? "bg-gray-900 text-white" : "bg-white shadow-sm ring-1 ring-black/5"}`}>
               {m.file && <p className="mb-1 text-xs opacity-70">📎 {m.file}</p>}
               <p className="whitespace-pre-wrap">{m.content}</p>

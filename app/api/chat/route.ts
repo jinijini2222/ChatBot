@@ -2,6 +2,7 @@ import { COST_SENTINEL, FALLBACK, MODEL, claude, contextText, errorMessage, hasC
 import { demoReply, demoStream } from "@/lib/demo";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
+import { TEAM } from "@/lib/team";
 import type { ContextItem } from "@/lib/schemas";
 
 export const runtime = "nodejs";
@@ -34,7 +35,12 @@ export async function POST(request: Request) {
   // 고정 지침(캐시) 뒤에 첨부 자료를 붙입니다. 자료가 바뀌어도 지침 부분 캐시는 유지됩니다.
   const attachments = contextText(body.context ?? []);
   const system = [
-    { type: "text" as const, text: planningSystemPrompt(category, channel), cache_control: { type: "ephemeral" as const } },
+    {
+      type: "text" as const,
+      // 말투(캐릭터)는 지침 뒤에 짧게 · 둘 다 캐시되어 비용 차이 거의 없음
+      text: `${planningSystemPrompt(category, channel)}\n\n## 말투\n${TEAM.planner.voice} 말투보다 위의 원칙(지어내지 않기 등)이 항상 우선입니다.`,
+      cache_control: { type: "ephemeral" as const },
+    },
     ...(attachments
       ? [
           {

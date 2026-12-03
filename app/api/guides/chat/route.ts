@@ -7,6 +7,7 @@ import { loadGuide } from "@/lib/guideStore";
 import { demoGuideChat } from "@/lib/guideDemo";
 import { guideSystemPrompt } from "@/lib/prompts";
 import { GuideChatSchema } from "@/lib/schemas";
+import { TEAM } from "@/lib/team";
 import { storageDriver } from "@/lib/store";
 
 // 디자인 가이드 챗봇: 말로 요청하면 가이드 수정안을 냅니다. (적용은 판매자가 확인한 뒤 PATCH로)
@@ -101,7 +102,7 @@ ${contentText(guide.content)}
       max_tokens: 8000,
       ...FALLBACK,
       output_config: { effort: "medium", format: betaZodOutputFormat(GuideChatSchema) },
-      system: [{ type: "text", text: guideSystemPrompt(FIELD_LIST), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: `${guideSystemPrompt(FIELD_LIST)}\n\n## 말투\n${TEAM.guide.voice}`, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content }],
     });
     if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("수정안을 만들지 못했어요. 다시 말해 주세요.");

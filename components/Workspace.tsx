@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import CopyEditor from "./CopyEditor";
 import GuideManager from "./GuideManager";
+import TeamAvatar from "./TeamAvatar";
+import TeamRoom from "./TeamRoom";
 import ImageEditor, { needsImage } from "./ImageEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
@@ -20,6 +22,7 @@ import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type Ch
 import { newProjectId, uploadImages } from "@/lib/sync";
 import { RECOMMENDED, type TemplateId } from "@/lib/templates";
 import { effectiveGuide, withGuideWords, type GuideSummary } from "@/lib/guides";
+import { TEAM, noteMember } from "@/lib/team";
 import type { ContextItem, ContextKind, EditablePlan, ReviewOutput, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
@@ -852,8 +855,11 @@ export default function Workspace({
                     </option>
                   ))}
               </select>
-              <button onClick={() => setShowGuides(true)} className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">
-                🎨 디자인 가이드
+              <button onClick={() => setShowGuides(true)} aria-label="디자인 가이드 열기" className="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50">
+                <span className="flex items-center gap-1">
+                  <TeamAvatar id="guide" size={18} />
+                  디자인 가이드
+                </span>
               </button>
             </>
           )}
@@ -937,11 +943,18 @@ export default function Workspace({
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6">
             {messages.map((m, i) =>
               m.role === "note" ? (
-                <div key={i} className="mx-auto max-w-[92%] rounded-lg bg-gray-100 px-3.5 py-2.5 text-sm text-gray-600">
-                  <Markdown text={m.content} />
+                <div key={i} className="mx-auto flex max-w-[92%] items-start gap-2 rounded-lg bg-gray-100 px-3 py-2.5 text-sm text-gray-600" data-note-by={noteMember(m.content)}>
+                  <TeamAvatar id={noteMember(m.content)} size={24} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="mb-0.5 text-[11px] font-semibold text-gray-500">
+                      {TEAM[noteMember(m.content)].name} · {TEAM[noteMember(m.content)].role}
+                    </p>
+                    <Markdown text={m.content} />
+                  </div>
                 </div>
               ) : (
-                <div key={i} className={m.role === "user" ? "flex justify-end" : "flex"}>
+                <div key={i} className={m.role === "user" ? "flex justify-end" : "flex items-start gap-2"}>
+                  {m.role === "assistant" && <TeamAvatar id="planner" size={32} className="mt-0.5" />}
                   <div
                     className={
                       m.role === "user"
@@ -1069,16 +1082,20 @@ export default function Workspace({
         <section className={`min-h-0 flex-col ${mobileChat ? "hidden" : "flex"} lg:flex`}>
           <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-2.5">
             <div className="hidden gap-1 rounded-lg bg-gray-100 p-1 lg:flex">
-              <button onClick={() => setRightTab("plan")} className={tabButton(rightTab === "plan")}>
+              <button onClick={() => setRightTab("plan")} className={`${tabButton(rightTab === "plan")} flex items-center gap-1`}>
+                <TeamAvatar id="planner" size={18} />
                 기획안
               </button>
-              <button onClick={() => setRightTab("copy")} className={tabButton(rightTab === "copy")}>
+              <button onClick={() => setRightTab("copy")} className={`${tabButton(rightTab === "copy")} flex items-center gap-1`}>
+                <TeamAvatar id="copywriter" size={18} />
                 카피
               </button>
-              <button onClick={() => setRightTab("image")} className={tabButton(rightTab === "image")}>
+              <button onClick={() => setRightTab("image")} className={`${tabButton(rightTab === "image")} flex items-center gap-1`}>
+                <TeamAvatar id="designer" size={18} />
                 이미지
               </button>
-              <button onClick={() => setRightTab("review")} className={tabButton(rightTab === "review")}>
+              <button onClick={() => setRightTab("review")} className={`${tabButton(rightTab === "review")} flex items-center gap-1`}>
+                <TeamAvatar id="reviewer" size={18} />
                 검수
                 {openIssues(plan).length > 0 && (
                   <span className="ml-1 rounded-full bg-red-100 px-1.5 text-xs text-red-700">{openIssues(plan).length}</span>
@@ -1143,8 +1160,9 @@ export default function Workspace({
             ) : plan ? (
               <PlanEditor plan={plan} onChange={setPlan} />
             ) : (
-              <div className="mx-auto mt-10 max-w-sm text-center text-sm text-gray-500">
-                <p className="text-base font-semibold text-gray-700">아직 기획안이 없어요</p>
+              <div className="mx-auto mt-2 max-w-md text-center text-sm text-gray-500">
+                <TeamRoom />
+                <p className="mt-5 text-base font-semibold text-gray-700">아직 기획안이 없어요</p>
                 <p className="mt-2 leading-relaxed">
                   채팅에서 제품 이야기를 나누고 사진·문서·참고 URL을 올린 뒤
                   <br />

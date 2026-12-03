@@ -22,7 +22,7 @@ test("디자인 가이드: 챗봇·직접 편집·기록, 작업에 자동 적�
 
   await page.goto("/");
   await pickSetting(page, "living", "smartstore");
-  await page.getByRole("button", { name: "🎨 디자인 가이드" }).click();
+  await page.getByRole("button", { name: "디자인 가이드 열기" }).click();
   const dialog = page.getByRole("dialog", { name: "디자인 가이드" });
 
   // 1) 브랜드 → 그 아래 시리즈
@@ -161,4 +161,24 @@ test("디자인 가이드 API: 검증", async ({ request }) => {
   } finally {
     await request.delete(`/api/guides/${id}`);
   }
+});
+
+test("상세페이지 팀: 회의실 · 단계별 담당 캐릭터", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/");
+  await page.getByRole("button", { name: "새 작업" }).click();
+  const room = page.locator("[data-team-room]");
+  await expect(room).toBeVisible();
+  for (const name of ["몽이", "나비", "토리", "곰곰", "삐삐"]) await expect(room.getByText(name, { exact: true })).toBeVisible();
+  await expect(room.getByRole("img", { name: /회의실/ })).toHaveJSProperty("complete", true);
+  expect(await room.getByRole("img", { name: /회의실/ }).evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+  await page.getByPlaceholder(/제품에 대해 알려주세요/).fill("원목 도마");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("입력 중…")).toHaveCount(0);
+  await page.getByRole("button", { name: /기획안 만들기/ }).click();
+  await expect(page.locator('[data-note-by="planner"]').last()).toContainText("몽이 · 기획 팀장");
+  await page.locator("button:visible", { hasText: /^카피$/ }).click();
+  await page.getByRole("button", { name: /전체 카피 만들기/ }).click();
+  await expect(page.locator('[data-note-by="copywriter"]').last()).toContainText("나비 · 카피라이터");
 });
