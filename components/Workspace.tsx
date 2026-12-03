@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import CopyEditor from "./CopyEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
 import Preview from "./Preview";
 import { demoReply } from "@/lib/demo";
 import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage } from "@/lib/files";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
-import type { ContextItem, ContextKind, EditablePlan } from "@/lib/schemas";
+import type { ContextItem, ContextKind, EditablePlan, SectionCopy } from "@/lib/schemas";
 
 interface Message {
   /** note: 화면에만 보이는 안내 (API로 보내지 않음) */
@@ -15,7 +16,7 @@ interface Message {
   content: string;
 }
 
-type RightTab = "plan" | "preview";
+type RightTab = "plan" | "copy" | "preview";
 
 const STORAGE_KEY = "dp-workspace-v1";
 const KIND_LABEL: Record<ContextKind, string> = { image: "사진", pdf: "PDF", sheet: "시트", url: "URL" };
@@ -38,6 +39,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
   const [showUrl, setShowUrl] = useState(false);
   const [busy, setBusy] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [writingCopy, setWritingCopy] = useState(false);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
   /** 모바일에서 채팅을 보고 있는지 (데스크톱은 항상 둘 다 보임) */
   const [mobileChat, setMobileChat] = useState(true);
@@ -125,7 +127,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: apiMessages(next),
-          context: context.filter((c) => c.status === "done").map(({ thumb: _thumb, ...c }) => c),
+          context: doneContext(),
           category: categoryId,
           channel: channelId,
         }),
@@ -237,7 +239,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: apiMessages(messages),
-          context: context.filter((c) => c.status === "done").map(({ thumb: _thumb, ...c }) => c),
+          context: doneContext(),
           category: categoryId,
           channel: channelId,
         }),
@@ -250,7 +252,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
       setMobileChat(false);
       setMessages((prev) => [
         ...prev,
-        { role: "note", content: "📋 기획안을 만들었어요. 오른쪽 **기획안** 탭에서 내용을 고치고 섹션 순서를 바꿀 수 있어요." },
+        { role: "note", content: "📋 기획안을 만들었어요. **기획안** 탭에서 내용을 고치고 섹션 순서를 바꿀 수 있어요." },
       ]);
     } catch (err) {
       setMessages((prev) => [
@@ -260,6 +262,51 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
     } finally {
       setPlanning(false);
     }
+  }
+
+  const doneContext = () => context.filter((c) => c.status === "done").map(({ thumb: _thumb, ...c }) => c);
+
+  // ---------- ② 카피 ----------
+
+  async function copyRequest(payload: Record<string, unknown>) {
+    const res = await fetch("/api/copy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan, context: doneContext(), category: categoryId, channel: channelId, ...payload }),
+    });
+    if (await handleUnauthorized(res)) throw new Error("로그인이 필요합니다.");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function generateAllCopy() {
+    if (!plan || writingCopy) return;
+    if (plan.sections.some((s) => s.copy) && !confirm("전체 카피를 다시 쓰면 직접 고친 카피가 바뀝니다. 계속할까요?")) return;
+    setWritingCopy(true);
+    try {
+      const { copies } = (await copyRequest({ mode: "all" })) as { copies: Record<string, SectionCopy> };
+      // 생성하는 동안 사용자가 고친 기획안을 덮어쓰지 않도록 최신 상태에 카피만 합칩니다
+      setPlan((prev) => prev && { ...prev, sections: prev.sections.map((s) => (copies[s.id] ? { ...s, copy: copies[s.id] } : s)) });
+      setMessages((prev) => [
+        ...prev,
+        { role: "note", content: "✍️ 섹션별 카피를 만들었어요. **카피** 탭에서 고치거나, 섹션마다 **대안 3개**를 받아볼 수 있어요." },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "note", content: `⚠️ 카피 생성 실패: ${err instanceof Error ? err.message : "다시 시도해 주세요."}` },
+      ]);
+    } finally {
+      setWritingCopy(false);
+    }
+  }
+
+  async function requestAlternatives(sectionId: string, instruction: string): Promise<SectionCopy[]> {
+    const { alternatives } = (await copyRequest({ mode: "alternatives", sectionId, instruction })) as {
+      alternatives: SectionCopy[];
+    };
+    return alternatives;
   }
 
   async function logout() {
@@ -276,7 +323,26 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white px-5 py-3">
         <h1 className="mr-2 font-bold">상세페이지 챗봇</h1>
-        <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand">① 입력·기획</span>
+        <ol className="flex items-center gap-1 text-xs font-medium">
+          {[
+            { label: "① 기획", done: Boolean(plan) },
+            { label: "② 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
+            { label: "③ 이미지", done: false },
+          ].map((step, i, all) => {
+            const current = !step.done && all.slice(0, i).every((x) => x.done);
+            return (
+              <li
+                key={step.label}
+                className={`rounded-full px-2.5 py-1 ${
+                  step.done ? "bg-emerald-50 text-emerald-700" : current ? "bg-brand-soft text-brand" : "bg-gray-100 text-gray-400"
+                }`}
+              >
+                {step.label}
+                {step.done && " ✓"}
+              </li>
+            );
+          })}
+        </ol>
         {demoMode && (
           <span
             className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800"
@@ -330,6 +396,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
           [
             ["chat", "채팅"],
             ["plan", "기획안"],
+            ["copy", "카피"],
             ["preview", "미리보기"],
           ] as const
         ).map(([id, label]) => (
@@ -501,6 +568,9 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
               <button onClick={() => setRightTab("plan")} className={tabButton(rightTab === "plan")}>
                 기획안
               </button>
+              <button onClick={() => setRightTab("copy")} className={tabButton(rightTab === "copy")}>
+                카피
+              </button>
               <button onClick={() => setRightTab("preview")} className={tabButton(rightTab === "preview")}>
                 미리보기
               </button>
@@ -513,6 +583,15 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
           <div className="flex-1 overflow-y-auto bg-gray-100 p-5">
             {rightTab === "preview" ? (
               <Preview category={category} plan={plan} />
+            ) : rightTab === "copy" && plan ? (
+              <CopyEditor
+                plan={plan}
+                category={category}
+                onChange={setPlan}
+                generating={writingCopy}
+                onGenerateAll={() => void generateAllCopy()}
+                requestAlternatives={requestAlternatives}
+              />
             ) : plan ? (
               <PlanEditor plan={plan} onChange={setPlan} />
             ) : (

@@ -42,7 +42,26 @@ export const PlanSchema = z.object({
   missing: z.array(z.string()).describe("더 있으면 좋은 자료 목록"),
 });
 export type Plan = z.infer<typeof PlanSchema>;
-export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string };
+
+// ---- ② 카피 ----
+
+export const SectionCopySchema = z.object({
+  headline: z.string().describe("헤드카피. 모바일 한 줄, 20자 안팎"),
+  subhead: z.string().describe("소제목. 헤드카피를 받쳐주는 한 문장, 35자 안팎"),
+  body: z.string().describe("본문 2~3문장. 특징을 고객이 얻는 혜택으로 풀어 씀"),
+  bullets: z.array(z.string()).describe("짧은 포인트 0~4개 (스펙·구성·사용법 등). 필요 없으면 빈 배열"),
+});
+export type SectionCopy = z.infer<typeof SectionCopySchema>;
+
+export const CopyAllSchema = z.object({
+  sections: z.array(SectionCopySchema.extend({ sectionId: z.string().describe("입력으로 받은 섹션 id 그대로") })),
+});
+
+export const CopyAlternativesSchema = z.object({
+  alternatives: z.array(SectionCopySchema).describe("서로 다른 방향의 대안 정확히 3개"),
+});
+
+export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string; copy?: SectionCopy };
 export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[] };
 
 export type ContextKind = "image" | "pdf" | "sheet" | "url";

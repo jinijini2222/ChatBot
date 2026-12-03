@@ -1,13 +1,13 @@
 import type { Category } from "@/lib/presets";
-import type { EditablePlan } from "@/lib/schemas";
+import type { EditablePlan, SectionCopy } from "@/lib/schemas";
 
 // 세로형 상세페이지 미리보기.
 // 기획안이 있으면 그 섹션·핵심 메시지를, 없으면 제품군 기본 섹션 틀을 보여줍니다.
 // 카피(②)와 이미지(③)가 생기면 이 자리를 채웁니다.
 export default function Preview({ category, plan }: { category: Category; plan: EditablePlan | null }) {
   const sections = plan
-    ? plan.sections.map((s) => ({ key: s.id, name: s.name, message: s.keyMessage }))
-    : category.sections.map((name) => ({ key: name, name, message: "" }));
+    ? plan.sections.map((s) => ({ key: s.id, name: s.name, message: s.keyMessage, copy: s.copy }))
+    : category.sections.map((name) => ({ key: name, name, message: "", copy: undefined as SectionCopy | undefined }));
 
   return (
     <div className="mx-auto w-full max-w-[430px] overflow-hidden rounded-md bg-white shadow-sm">
@@ -22,13 +22,33 @@ export default function Preview({ category, plan }: { category: Category; plan: 
           <p className="text-[11px] font-semibold tracking-wider text-brand">
             {String(i + 1).padStart(2, "0")} · {s.name}
           </p>
-          {s.message ? (
-            <p className="mt-3 text-lg font-bold leading-snug">{s.message}</p>
+          {s.copy ? (
+            <>
+              <h3 className="mt-3 text-xl font-bold leading-snug">{s.copy.headline}</h3>
+              <p className="mt-1.5 font-medium text-gray-700">{s.copy.subhead}</p>
+              <p className="mt-3 text-sm leading-relaxed text-gray-600">{s.copy.body}</p>
+              {s.copy.bullets.length > 0 && (
+                <ul className="mt-3 space-y-1.5">
+                  {s.copy.bullets.map((b, j) => (
+                    <li key={j} className="flex gap-2 text-sm text-gray-700">
+                      <span className="text-brand">✓</span>
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           ) : (
-            <div className="mt-3 h-5 w-3/4 rounded bg-gray-200" />
+            <>
+              {s.message ? (
+                <p className="mt-3 text-lg font-bold leading-snug text-gray-400">{s.message}</p>
+              ) : (
+                <div className="mt-3 h-5 w-3/4 rounded bg-gray-200" />
+              )}
+              <div className="mt-3 h-3 w-full rounded bg-gray-100" />
+              <div className="mt-1.5 h-3 w-5/6 rounded bg-gray-100" />
+            </>
           )}
-          <div className="mt-3 h-3 w-full rounded bg-gray-100" />
-          <div className="mt-1.5 h-3 w-5/6 rounded bg-gray-100" />
           {i % 3 !== 2 && (
             <div className="mt-5 flex aspect-[4/3] items-center justify-center rounded-lg border border-dashed border-gray-300 text-xs text-gray-400">
               이미지 자리

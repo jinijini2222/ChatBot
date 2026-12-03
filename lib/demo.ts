@@ -1,5 +1,5 @@
 import type { Category, Channel } from "./presets";
-import type { EditablePlan, ProductDNA } from "./schemas";
+import type { EditablePlan, ProductDNA, SectionCopy } from "./schemas";
 
 // API 키가 없을 때 쓰는 데모 응답. 실제 대화 흐름(질문 → 요약 → 섹션 구성안)을 흉내 냅니다.
 export function demoReply(turn: number, category: Category, channel: Channel): string {
@@ -75,5 +75,26 @@ export function demoPlan(category: Category, channel: Channel, hasDNA: boolean):
       materials: i === 0 ? ["제품 대표 컷"] : [],
     })),
     missing: ["시험성적서 또는 인증서", "실사용 후기 (출처 포함)", "가격·구성 정보"],
+  };
+}
+
+// ---- ② 카피 데모 데이터 ----
+
+export function demoCopy(name: string, index: number, variant = 0): SectionCopy {
+  const tag = variant ? ` (데모 대안 ${variant})` : " (데모)";
+  if (index === 1) {
+    // 금지어 경고·자료 필요 표시가 어떻게 보이는지 보여주는 예시
+    return {
+      headline: `피부가 먼저 아는 최고의 보습${tag}`,
+      subhead: "건조함이 신경 쓰이는 날에도 하루 종일 편안하게",
+      body: "가볍게 스며드는 젤 크림이 수분을 채워줘요. 보습 지속 시간은 [자료 필요: 보습 지속 시험 결과] 기준으로 안내할게요.",
+      bullets: [],
+    };
+  }
+  return {
+    headline: `${name} 헤드카피${tag}`,
+    subhead: `${name} 섹션을 받쳐주는 소제목 예시`,
+    body: "API 키를 넣으면 기획안의 핵심 메시지와 자료를 바탕으로 실제 카피가 만들어져요. 특징을 고객 혜택으로 풀어 씁니다.",
+    bullets: index % 3 === 2 ? ["포인트 1", "포인트 2", "포인트 3"] : [],
   };
 }
