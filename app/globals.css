@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* Pretendard (SIL OFL 1.1) — 직접 호스팅해 PNG 내보내기와 피그마에서 같은 글꼴을 씁니다 */
+@font-face {
+  font-family: "Pretendard Variable";
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/PretendardVariable.woff2") format("woff2-variations");
+}
+
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --color-brand: #2f5bea;
+  --color-brand-soft: #eef2fe;
+}
+
+html,
+body {
+  height: 100%;
+  background: #f6f7f9;
+  color: #1c1f26;
+  word-break: keep-all;
+}
+
+/* 미리보기에서 바로 고칠 수 있는 글자 */
+.dp-edit {
+  border-radius: 4px;
+  outline: 2px dashed transparent;
+  outline-offset: 4px;
+  cursor: text;
+}
+.dp-edit:hover {
+  outline-color: rgba(47, 91, 234, 0.45);
+}
+.dp-edit:focus {
+  outline: 2px solid #2f5bea;
+}
+.dp-edit:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.35;
+}
+
+/* 회의실 말풍선: 살짝 튀어나오기 (움직임 줄이기 설정이면 생략) */
+@keyframes team-bubble-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+.team-bubble {
+  animation: team-bubble-in 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-bubble {
+    animation: none;
+  }
+}

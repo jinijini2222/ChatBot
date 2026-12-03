@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+import { pickSetting, pngSize, runFullFlow, tab } from "./helpers";
+
+// 제품군 6종 × 채널 4종을 골고루 섞어 처음부터 끝까지 확인합니다.
+const CASES = [
+  { category: "it", channel: "smartstore", width: 860 },
+  { category: "appliance", channel: "coupang", width: 780 },
+  { category: "beauty", channel: "ownmall", width: 860 },
+  { category: "food", channel: "openmarket", width: 860 },
+  { category: "living", channel: "coupang", width: 780 },
+  { category: "fashion", channel: "smartstore", width: 860 },
+];
+
+for (const c of CASES) {
+  test(`전체 흐름: ${c.category} · ${c.channel}`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("dialog", (d) => void d.accept());
+    await page.goto("/");
+    await pickSetting(page, c.category, c.channel);
+
+    await runFullFlow(page);
+    await expect(page.locator("header ol")).toContainText("이미지 ✓");
+
+    // 미리보기: 채널 폭 그대로 그리고, 생성한 이미지가 들어감
+    await tab(page, "미리보기").click();
+    const pageEl = page.locator("[data-detail-page]");
+    await expect(pageEl).toBeVisible();
+    expect(await pageEl.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(c.width);
+    await expect(pageEl.locator("img").first()).toBeVisible();
+
+    // 템플릿을 바꿔도 내용 유지
+    const headline = await pageEl.getByLabel("헤드카피").first().innerText();
+    await page.getByRole("button", { name: /^프리미엄/ }).click();
+    await expect(pageEl.getByLabel("헤드카피").first()).toHaveText(headline);
+
+    // PNG 저장: 채널 폭
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "PNG 전체 1장" }).click()]);
+    const file = await download.path();
+    const { readFile } = await import("node:fs/promises");
+    expect(pngSize(await readFile(file!)).width).toBe(c.width);
+
+    // 피그마 파일: 레이아웃 트리와 이미지가 들어 있음
+    const [figma] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "피그마로 내보내기" }).click()]);
+    const json = JSON.parse(await readFile((await figma.path())!, "utf8"));
+    expect(json.kind).toBe("detail-page-chatbot");
+    expect(json.width).toBe(c.width);
+    expect(JSON.stringify(json.root)).toContain('"image":{"data"');
+
+    expect(errors).toEqual([]);
+  });
+}
+
+test("미리보기에서 고친 글자가 카피 탭에 반영됨", async ({ page }) => {
+  await page.goto("/");
+  await runFullFlow(page, { photo: false });
+  await tab(page, "미리보기").click();
+  const headline = page.locator("[data-detail-page]").getByLabel("헤드카피").first();
+  await headline.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("바로 고친 헤드카피");
+  await page.keyboard.press("Enter");
+  await tab(page, "카피").click();
+  await expect(page.getByLabel("헤드카피").first()).toHaveValue("바로 고친 헤드카피");
+});
+
+test("위험 표현 경고와 고친 뒤 사라짐", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder(/제품에 대해 알려주세요/).fill("크림");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("입력 중…")).toHaveCount(0);
+  await page.getByRole("button", { name: /기획안 만들기/ }).click();
+  await tab(page, "카피").click();
+  await page.getByRole("button", { name: /전체 카피 만들기/ }).click();
+  await expect(page.getByText("⚠ 최고")).toBeVisible();
+  await page.getByLabel("헤드카피").nth(1).fill("피부가 먼저 아는 촉촉함");
+  await expect(page.getByText("⚠ 최고")).toHaveCount(0);
+});
