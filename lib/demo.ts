@@ -1,5 +1,5 @@
 import type { Category, Channel } from "./presets";
-import type { EditablePlan, ProductDNA, SectionCopy } from "./schemas";
+import type { Aspect, EditablePlan, ProductDNA, SectionCopy, SectionImage } from "./schemas";
 
 // API 키가 없을 때 쓰는 데모 응답. 실제 대화 흐름(질문 → 요약 → 섹션 구성안)을 흉내 냅니다.
 export function demoReply(turn: number, category: Category, channel: Channel): string {
@@ -97,4 +97,70 @@ export function demoCopy(name: string, index: number, variant = 0): SectionCopy 
     body: "API 키를 넣으면 기획안의 핵심 메시지와 자료를 바탕으로 실제 카피가 만들어져요. 특징을 고객 혜택으로 풀어 씁니다.",
     bullets: index % 3 === 2 ? ["포인트 1", "포인트 2", "포인트 3"] : [],
   };
+}
+
+const DEMO_SHOTS: { shotType: SectionImage["shotType"]; aspect: Aspect; concept: string; gpt: string; drop: string }[] = [
+  {
+    shotType: "연출 컷",
+    aspect: "portrait",
+    concept: "밝은 대리석 위에 제품을 세우고 아침 햇살이 비스듬히 들어오는 메인 컷.",
+    gpt: "Hero shot of the product standing on a white marble surface, soft morning sunlight from the left, gentle shadows, clean minimal background, eye-level camera, 85mm lens look.",
+    drop: "흰 대리석 위에 제품을 세우고, 왼쪽에서 부드러운 아침 햇살이 들어오는 깔끔한 메인 연출 컷. 눈높이 시점.",
+  },
+  {
+    shotType: "디테일 컷",
+    aspect: "square",
+    concept: "제품 질감이 보이도록 가까이 찍은 클로즈업 컷.",
+    gpt: "Macro close-up of the product texture and surface finish, shallow depth of field, soft diffused studio light, neutral beige background.",
+    drop: "제품 표면 질감이 잘 보이는 접사 클로즈업. 배경은 부드러운 베이지, 얕은 심도.",
+  },
+  {
+    shotType: "사용 장면",
+    aspect: "landscape",
+    concept: "아침 욕실 선반 위, 손이 제품을 집어 드는 생활 장면.",
+    gpt: "Lifestyle scene in a bright bathroom in the morning, a hand reaching for the product on a wooden shelf, natural window light, cozy and fresh mood.",
+    drop: "밝은 아침 욕실, 나무 선반 위 제품을 손으로 집어 드는 생활 장면. 자연광, 산뜻한 분위기.",
+  },
+  {
+    shotType: "이미지 없음",
+    aspect: "square",
+    concept: "표와 텍스트 위주 섹션이라 이미지를 넣지 않습니다.",
+    gpt: "",
+    drop: "",
+  },
+];
+
+/** 데모용 섹션별 이미지 기획 */
+export function demoImagePlan(plan: EditablePlan, hasReference: boolean): Record<string, SectionImage> {
+  return Object.fromEntries(
+    plan.sections.map((s, i) => {
+      const shot = DEMO_SHOTS[i % DEMO_SHOTS.length];
+      return [
+        s.id,
+        {
+          shotType: shot.shotType,
+          concept: shot.concept,
+          gptPrompt: shot.gpt,
+          dropshotPrompt: shot.drop,
+          useReference: hasReference && shot.shotType !== "이미지 없음",
+          aspect: shot.aspect,
+        },
+      ];
+    }),
+  );
+}
+
+/** 데모용 자리표시 이미지 (SVG data URL) */
+export function demoImageSvg(aspect: Aspect, label: string): string {
+  const [w, h] = aspect === "portrait" ? [1024, 1536] : aspect === "landscape" ? [1536, 1024] : [1024, 1024];
+  const hue = Math.floor(Math.random() * 360);
+  const safe = label.replace(/[<>&"]/g, "").slice(0, 30);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},45%,88%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},40%,72%)"/></linearGradient></defs>
+<rect width="100%" height="100%" fill="url(#g)"/>
+<rect x="${w / 2 - 110}" y="${h / 2 - 190}" width="220" height="330" rx="36" fill="white" opacity="0.85"/>
+<rect x="${w / 2 - 60}" y="${h / 2 - 250}" width="120" height="70" rx="14" fill="hsl(${hue},35%,55%)"/>
+<text x="50%" y="${h - 90}" text-anchor="middle" font-family="sans-serif" font-size="44" fill="rgba(0,0,0,0.55)">DEMO · ${safe}</text>
+</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }

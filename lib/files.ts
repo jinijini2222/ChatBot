@@ -41,11 +41,11 @@ function draw(img: HTMLImageElement, maxEdge: number, quality: number): string {
   return canvas.toDataURL("image/jpeg", quality);
 }
 
-/** 긴 변 1568px JPEG(분석용) + 160px 썸네일 */
-export async function prepareImage(file: File): Promise<{ data: string; mediaType: string; thumb: string }> {
+/** 긴 변 1568px JPEG(분석·참조용) + 160px 썸네일 */
+export async function prepareImage(file: File): Promise<{ data: string; dataUrl: string; mediaType: string; thumb: string }> {
   const img = await loadImage(file);
   const full = draw(img, 1568, 0.85);
-  return { data: full.split(",")[1], mediaType: "image/jpeg", thumb: draw(img, 160, 0.7) };
+  return { data: full.split(",")[1], dataUrl: full, mediaType: "image/jpeg", thumb: draw(img, 160, 0.7) };
 }
 
 export function fileToBase64(file: File): Promise<string> {

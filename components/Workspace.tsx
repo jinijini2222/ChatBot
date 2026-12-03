@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import CopyEditor from "./CopyEditor";
+import ImageEditor, { needsImage } from "./ImageEditor";
 import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
 import Preview from "./Preview";
+import { addMonthlySpend, getMonthlySpend } from "@/lib/budget";
 import { demoReply } from "@/lib/demo";
+import { clearImages, deleteImage, loadImage, saveImage } from "@/lib/imagedb";
+import type { ImageQuality, ImageSettings } from "@/lib/images";
 import { MAX_DOC_BYTES, fileToBase64, kindOf, prepareImage } from "@/lib/files";
 import { CATEGORIES, CHANNELS, getCategory, getChannel, type CategoryId, type ChannelId } from "@/lib/presets";
-import type { ContextItem, ContextKind, EditablePlan, SectionCopy } from "@/lib/schemas";
+import type { ContextItem, ContextKind, EditablePlan, SectionCopy, SectionImage } from "@/lib/schemas";
 
 interface Message {
   /** note: 화면에만 보이는 안내 (API로 보내지 않음) */
@@ -16,7 +20,7 @@ interface Message {
   content: string;
 }
 
-type RightTab = "plan" | "copy" | "preview";
+type RightTab = "plan" | "copy" | "image" | "preview";
 
 const STORAGE_KEY = "dp-workspace-v1";
 const KIND_LABEL: Record<ContextKind, string> = { image: "사진", pdf: "PDF", sheet: "시트", url: "URL" };
@@ -28,7 +32,15 @@ function greeting(categoryId: CategoryId, channelId: ChannelId): Message {
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean; authEnabled: boolean }) {
+export default function Workspace({
+  demoMode,
+  authEnabled,
+  imageSettings,
+}: {
+  demoMode: boolean;
+  authEnabled: boolean;
+  imageSettings: ImageSettings;
+}) {
   const [categoryId, setCategoryId] = useState<CategoryId>("beauty");
   const [channelId, setChannelId] = useState<ChannelId>("smartstore");
   const [messages, setMessages] = useState<Message[]>(() => [greeting("beauty", "smartstore")]);
@@ -40,6 +52,8 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
   const [busy, setBusy] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [writingCopy, setWritingCopy] = useState(false);
+  const [planningImages, setPlanningImages] = useState(false);
+  const [spentUsd, setSpentUsd] = useState(0);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
   /** 모바일에서 채팅을 보고 있는지 (데스크톱은 항상 둘 다 보임) */
   const [mobileChat, setMobileChat] = useState(true);
@@ -52,6 +66,10 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
   const channel = getChannel(channelId);
   const started = messages.some((m) => m.role === "user") || context.length > 0;
   const analyzing = context.some((c) => c.status === "analyzing");
+  /** 이미지 생성에 참조할 제품 사진: 첨부한 사진 중 첫 번째 */
+  const reference = context.find((c) => c.kind === "image" && c.status === "done" && c.refImageId);
+  const imageTargets = plan?.sections.filter(needsImage) ?? [];
+  const imagesDone = imageTargets.length > 0 && imageTargets.every((s) => s.image?.imageId);
 
   // 자동 저장 / 불러오기 (브라우저에만 저장)
   useEffect(() => {
@@ -62,11 +80,21 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
         setChannelId(saved.channelId);
         setMessages(saved.messages);
         setContext((saved.context ?? []).filter((c: ContextItem) => c.status === "done"));
-        setPlan(saved.plan ?? null);
+        // 새로고침 전에 생성 중이던 이미지는 다시 시도할 수 있게 되돌립니다
+        const savedPlan = saved.plan as EditablePlan | null;
+        setPlan(
+          savedPlan && {
+            ...savedPlan,
+            sections: savedPlan.sections.map((s) =>
+              s.image?.status === "generating" ? { ...s, image: { ...s.image, status: "idle" } } : s,
+            ),
+          },
+        );
       }
     } catch {
       /* 저장된 작업 없음 */
     }
+    setSpentUsd(getMonthlySpend());
     setLoaded(true);
   }, []);
 
@@ -87,6 +115,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
     setMessages([greeting(nextCategory, nextChannel)]);
     setContext([]);
     setPlan(null);
+    void clearImages().catch(() => undefined);
   }
 
   function changeSetting(nextCategory: CategoryId, nextChannel: ChannelId) {
@@ -199,7 +228,8 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
       try {
         if (kind === "image") {
           const img = await prepareImage(file);
-          void analyze({ ...base, thumb: img.thumb }, { data: img.data, mediaType: img.mediaType });
+          const refImageId = await saveImage(img.dataUrl).catch(() => undefined);
+          void analyze({ ...base, thumb: img.thumb, refImageId }, { data: img.data, mediaType: img.mediaType });
         } else {
           void analyze(base, { data: await fileToBase64(file) });
         }
@@ -264,7 +294,8 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
     }
   }
 
-  const doneContext = () => context.filter((c) => c.status === "done").map(({ thumb: _thumb, ...c }) => c);
+  const doneContext = () =>
+    context.filter((c) => c.status === "done").map(({ thumb: _thumb, refImageId: _ref, ...c }) => c);
 
   // ---------- ② 카피 ----------
 
@@ -309,6 +340,151 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
     return alternatives;
   }
 
+  // ---------- ③ 이미지 ----------
+
+  /** 최신 상태의 섹션 이미지 정보만 고칩니다 (동시에 여러 장 생성해도 서로 덮어쓰지 않도록) */
+  function patchImage(sectionId: string, patch: Partial<SectionImage>) {
+    setPlan(
+      (prev) =>
+        prev && {
+          ...prev,
+          sections: prev.sections.map((s) => (s.id === sectionId && s.image ? { ...s, image: { ...s.image, ...patch } } : s)),
+        },
+    );
+  }
+
+  async function planImages() {
+    if (!plan || planningImages) return;
+    if (plan.sections.some((s) => s.image) && !confirm("이미지 기획을 다시 하면 프롬프트가 바뀝니다. 만든 이미지는 섹션에 그대로 남아요. 계속할까요?"))
+      return;
+    setPlanningImages(true);
+    try {
+      const res = await fetch("/api/images/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan, category: categoryId, channel: channelId, hasReference: Boolean(reference) }),
+      });
+      if (await handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      const images = data.images as Record<string, SectionImage>;
+      setPlan(
+        (prev) =>
+          prev && {
+            ...prev,
+            sections: prev.sections.map((s) =>
+              images[s.id]
+                ? {
+                    ...s,
+                    image: {
+                      ...images[s.id],
+                      imageId: s.image?.imageId,
+                      source: s.image?.source,
+                      status: "idle",
+                    },
+                  }
+                : s,
+            ),
+          },
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "note",
+          content: "🎨 섹션별 이미지를 기획했어요. **이미지** 탭에서 GPT Image로 바로 만들거나, 드롭샷 프롬프트를 복사해 쓸 수 있어요.",
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        { role: "note", content: `⚠️ 이미지 기획 실패: ${err instanceof Error ? err.message : "다시 시도해 주세요."}` },
+      ]);
+    } finally {
+      setPlanningImages(false);
+    }
+  }
+
+  async function generateImage(sectionId: string, quality: ImageQuality) {
+    const section = plan?.sections.find((s) => s.id === sectionId);
+    const image = section?.image;
+    if (!plan || !section || !image || image.status === "generating") return;
+    if (!image.gptPrompt.trim()) {
+      patchImage(sectionId, { error: "GPT Image 프롬프트가 비어 있어요. 프롬프트 보기에서 채워 주세요." });
+      return;
+    }
+    if (!imageSettings.demo && getMonthlySpend() + imageSettings.prices[quality] > imageSettings.monthlyBudgetUsd) {
+      patchImage(sectionId, { error: "이번 달 이미지 예산 상한에 도달했어요." });
+      return;
+    }
+    patchImage(sectionId, { status: "generating", error: undefined });
+    try {
+      let ref: string | undefined;
+      if (image.useReference && reference?.refImageId) {
+        ref = (await loadImage(reference.refImageId))?.split(",")[1];
+      }
+      const res = await fetch("/api/images/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: image.gptPrompt,
+          aspect: image.aspect,
+          quality,
+          dna: plan.productDNA,
+          reference: ref,
+          label: section.name,
+        }),
+      });
+      if (await handleUnauthorized(res)) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      const imageId = await saveImage(data.image);
+      if (image.imageId) void deleteImage(image.imageId).catch(() => undefined);
+      if (data.estimatedUsd) setSpentUsd(addMonthlySpend(data.estimatedUsd));
+      patchImage(sectionId, { imageId, source: data.demo ? "demo" : "gpt", status: "idle" });
+    } catch (err) {
+      patchImage(sectionId, { status: "error", error: err instanceof Error ? err.message : "이미지를 만들지 못했어요." });
+    }
+  }
+
+  async function generateAllImages(quality: ImageQuality) {
+    if (!plan) return;
+    const todo = plan.sections.filter((s) => needsImage(s) && !s.image?.imageId && s.image?.status !== "generating");
+    if (!todo.length) return;
+    const cost = imageSettings.prices[quality] * todo.length;
+    if (!imageSettings.demo) {
+      if (getMonthlySpend() + cost > imageSettings.monthlyBudgetUsd) {
+        alert(`예상 비용 $${cost.toFixed(2)}가 이번 달 남은 예산을 넘어요. 품질을 낮추거나 섹션별로 만들어 주세요.`);
+        return;
+      }
+      if (!confirm(`${todo.length}장을 만듭니다. 예상 비용은 약 $${cost.toFixed(2)}예요. 계속할까요?`)) return;
+    }
+    // 2장씩 동시에 만듭니다
+    const queue = [...todo];
+    const worker = async () => {
+      for (let s = queue.shift(); s; s = queue.shift()) await generateImage(s.id, quality);
+    };
+    await Promise.all([worker(), worker()]);
+  }
+
+  async function uploadImage(sectionId: string, file: File, source: "dropshot" | "upload") {
+    if (!file.type.startsWith("image/")) return;
+    try {
+      const { dataUrl } = await prepareImage(file);
+      const imageId = await saveImage(dataUrl);
+      const old = plan?.sections.find((s) => s.id === sectionId)?.image?.imageId;
+      if (old) void deleteImage(old).catch(() => undefined);
+      patchImage(sectionId, { imageId, source, status: "idle", error: undefined });
+    } catch (err) {
+      patchImage(sectionId, { error: err instanceof Error ? err.message : "이미지를 올리지 못했어요." });
+    }
+  }
+
+  function removeImage(sectionId: string) {
+    const old = plan?.sections.find((s) => s.id === sectionId)?.image?.imageId;
+    if (old) void deleteImage(old).catch(() => undefined);
+    patchImage(sectionId, { imageId: undefined, source: undefined, status: "idle", error: undefined });
+  }
+
   async function logout() {
     await fetch("/api/logout", { method: "POST" });
     window.location.href = "/login";
@@ -327,7 +503,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
           {[
             { label: "① 기획", done: Boolean(plan) },
             { label: "② 카피", done: Boolean(plan?.sections.length && plan.sections.every((x) => x.copy)) },
-            { label: "③ 이미지", done: false },
+            { label: "③ 이미지", done: imagesDone },
           ].map((step, i, all) => {
             const current = !step.done && all.slice(0, i).every((x) => x.done);
             return (
@@ -397,6 +573,7 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
             ["chat", "채팅"],
             ["plan", "기획안"],
             ["copy", "카피"],
+            ["image", "이미지"],
             ["preview", "미리보기"],
           ] as const
         ).map(([id, label]) => (
@@ -571,6 +748,9 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
               <button onClick={() => setRightTab("copy")} className={tabButton(rightTab === "copy")}>
                 카피
               </button>
+              <button onClick={() => setRightTab("image")} className={tabButton(rightTab === "image")}>
+                이미지
+              </button>
               <button onClick={() => setRightTab("preview")} className={tabButton(rightTab === "preview")}>
                 미리보기
               </button>
@@ -591,6 +771,20 @@ export default function Workspace({ demoMode, authEnabled }: { demoMode: boolean
                 generating={writingCopy}
                 onGenerateAll={() => void generateAllCopy()}
                 requestAlternatives={requestAlternatives}
+              />
+            ) : rightTab === "image" && plan ? (
+              <ImageEditor
+                plan={plan}
+                settings={imageSettings}
+                spentUsd={spentUsd}
+                refThumb={reference?.thumb}
+                planning={planningImages}
+                onPlan={() => void planImages()}
+                onChange={setPlan}
+                onGenerate={(id, q) => void generateImage(id, q)}
+                onGenerateAll={(q) => void generateAllImages(q)}
+                onUpload={(id, file, source) => void uploadImage(id, file, source)}
+                onRemove={removeImage}
               />
             ) : plan ? (
               <PlanEditor plan={plan} onChange={setPlan} />

@@ -19,7 +19,10 @@ npm run dev                  # http://localhost:3000
 |---|---|---|
 | `APP_PASSWORD` | 배포 시 필수 | 로그인 비밀번호. 비워두면 로그인 없이 열립니다. |
 | `ANTHROPIC_API_KEY` | 선택 | Claude API 키. **비워두면 데모 모드**(샘플 대화)로 동작합니다. |
-| `OPENAI_API_KEY` | 선택 | GPT Image 키 (③ 이미지 단계에서 사용 예정) |
+| `OPENAI_API_KEY` | 선택 | GPT Image 키. 비워두면 이미지가 자리표시(데모)로 만들어집니다. |
+| `OPENAI_IMAGE_MODEL` | 선택 | 이미지 모델. 기본 `gpt-image-2.5-sunburst` |
+| `IMAGE_PRICE_USD` | 선택 | 품질별 1장 예상 비용. 예: `low=0.02,medium=0.07,high=0.25` (OpenAI 가격표에 맞게 조정) |
+| `IMAGE_MONTHLY_BUDGET_USD` | 선택 | 월 예상 비용 상한(기본 30). 넘으면 생성이 막힙니다. 확실한 상한은 OpenAI 대시보드의 프로젝트 예산 한도로 거세요. |
 
 ## Vercel 배포
 
@@ -37,8 +40,10 @@ app/
   api/attach/         첨부 분석: 사진(제품 DNA) · PDF · 엑셀/CSV · 참고 URL
   api/plan/           대화+첨부 → 기획안 JSON (정보 요약 · 제품 DNA · 섹션 구성안)
   api/copy/           기획안 → 섹션별 카피 (전체 생성 / 섹션 대안 3개 + 요청 반영)
+  api/images/plan/    기획안+카피 → 섹션별 이미지 기획 (컷 종류 · GPT/드롭샷 프롬프트)
+  api/images/generate/ GPT Image 생성 (제품 사진 참조 · 제품 DNA 자동 삽입 · 예상 비용)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), Preview(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), Preview(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
@@ -48,6 +53,9 @@ lib/
   claude.ts           Claude 클라이언트 · 공통 옵션 · 첨부 자료 텍스트화
   extract.ts          엑셀/CSV 읽기 · URL 본문 추출 (내부망 주소 차단)
   files.ts            브라우저에서 이미지 축소·base64 변환
+  images.ts           이미지 크기 · 제품 DNA 삽입 규칙 · 비용 설정
+  imagedb.ts          생성 이미지 저장 (브라우저 IndexedDB)
+  budget.ts           월별 이미지 예상 비용 합산
   compliance.ts       위험 표현·[자료 필요] 1차 점검
 proxy.ts              로그인 확인 (Next.js 16 proxy)
 ```

@@ -61,7 +61,43 @@ export const CopyAlternativesSchema = z.object({
   alternatives: z.array(SectionCopySchema).describe("서로 다른 방향의 대안 정확히 3개"),
 });
 
-export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string; copy?: SectionCopy };
+// ---- ③ 이미지 ----
+
+export const SHOT_TYPES = ["연출 컷", "디테일 컷", "사용 장면", "분위기 컷", "이미지 없음"] as const;
+export type ShotType = (typeof SHOT_TYPES)[number];
+export type Aspect = "portrait" | "square" | "landscape";
+
+export const ImagePlanSchema = z.object({
+  items: z.array(
+    z.object({
+      sectionId: z.string().describe("입력으로 받은 섹션 id 그대로"),
+      shotType: z.enum(SHOT_TYPES),
+      concept: z.string().describe("이 섹션 이미지의 연출 설명 (한국어 1~2문장)"),
+      gptPrompt: z
+        .string()
+        .describe("GPT Image용 영어 프롬프트. 구도·배경·조명·소품·분위기를 구체적으로. 이미지 안에 글자를 넣지 않음"),
+      dropshotPrompt: z.string().describe("드롭샷 AI 스튜디오용 한국어 프롬프트. 같은 장면을 한국어로 구체적으로"),
+      useReference: z.boolean().describe("제품이 화면에 보이는 컷이면 true (제품 사진을 참조해 생성)"),
+      aspect: z.enum(["portrait", "square", "landscape"]),
+    }),
+  ),
+});
+
+export interface SectionImage {
+  shotType: ShotType;
+  concept: string;
+  gptPrompt: string;
+  dropshotPrompt: string;
+  useReference: boolean;
+  aspect: Aspect;
+  /** 브라우저 IndexedDB에 저장된 이미지 키 */
+  imageId?: string;
+  source?: "gpt" | "dropshot" | "upload" | "demo";
+  status?: "idle" | "generating" | "error";
+  error?: string;
+}
+
+export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string; copy?: SectionCopy; image?: SectionImage };
 export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[] };
 
 export type ContextKind = "image" | "pdf" | "sheet" | "url";
@@ -77,4 +113,6 @@ export interface ContextItem {
   dna?: ProductDNA;
   /** 작은 미리보기 이미지 (data URL) */
   thumb?: string;
+  /** 이미지 생성 참조용 원본 (IndexedDB 키) */
+  refImageId?: string;
 }
