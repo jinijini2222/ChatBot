@@ -65,6 +65,23 @@ export default function PlanEditor({
 
   return (
     <div className="space-y-4">
+      {plan.basedOn && plan.basedOn.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800" data-based-on>
+          <span className="font-semibold">📈 참고한 잘 팔린 페이지</span>
+          {plan.basedOn.map((r) => (
+            <span key={r.id} className="rounded-full bg-white px-2 py-0.5 ring-1 ring-emerald-200">
+              {r.title} · 전환율 {r.conversion}%
+            </span>
+          ))}
+          <span className="text-emerald-700/70">섹션 흐름·헤드카피 말투만 참고했어요</span>
+          <button
+            onClick={() => onChange({ ...plan, basedOn: undefined })}
+            className="ml-auto text-emerald-700/70 underline hover:text-emerald-900"
+          >
+            참고 끄기
+          </button>
+        </div>
+      )}
       <Card title="정보 요약">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>

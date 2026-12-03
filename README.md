@@ -42,7 +42,7 @@ npm run build
 npm test
 ```
 
-API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 33개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
+API 키 없이 데모 모드로 전체 흐름·저장·로그인 등 36개 항목을 확인합니다. GitHub에 올릴 때마다 CI에서 자동으로 돌아갑니다.
 
 ## 문서
 
@@ -65,10 +65,12 @@ app/
   api/images/generate/ GPT Image 생성 (제품 사진 참조 · 제품 DNA 자동 삽입 · 예상 비용)
   api/review/         ⑤ 검수: 카피+이미지 → 섹션별 문제(표시광고·근거·불일치·맞춤법)와 수정안
   api/projects/       작업 목록 · 저장 · 불러오기 · 삭제 · 복제
-  api/projects/[id]/performance/ 작업별 성과 기록 (구글 시트 성과기록 탭에도)
+  api/projects/[id]/performance/ 작업별 성과 기록 (구글 시트 성과기록 탭에도) · 누적 전환율 · 제품군 대비 등급
+  api/projects/[id]/improve/ 성과 기반 개선 제안 (카피 + 성과 + 잘 팔린 페이지 비교)
+  api/insights/       새 작업에 참고할 잘 팔린 페이지 (같은 제품군, 전환율 높은 순)
   api/files/          이미지 파일 저장·읽기 (비공개 저장소)
   api/login, logout/  세션 쿠키
-components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·채널 업로드용·PNG·피그마·PSD 내보내기)(세로형 미리보기), Markdown
+components/           Workspace(채팅·첨부), PlanEditor(기획안 편집), CopyEditor(카피 편집·위험 표현 경고), ImageEditor(이미지 생성·드롭샷·업로드), ReviewPanel(검수 결과·수정안 적용·되돌리기), ReferencePicker(잘 팔린 페이지 참고), PerformancePanel(성과 기록·개선 제안), DetailPage(레이아웃 트리 렌더러), Preview(템플릿 선택·채널 업로드용·PNG·피그마·PSD 내보내기)(세로형 미리보기), Markdown
 lib/
   presets.ts          제품군 6종 · 채널 4종 (섹션 흐름, 위험 표현, 필수 질문)
   prompts.ts          ① 기획 챗봇 시스템 프롬프트
@@ -86,6 +88,8 @@ lib/
   channelExport.ts    채널 규격 JPG 나누기 · 용량 맞추기 · 업로드 순서 안내
   sheets.ts           구글 시트 기록 (서비스 계정 인증 · 작업현황 갱신 · 성과 추가)
   sheetRows.ts        시트 행 만들기 (수식 막기 · 열기 링크)
+  insights.ts         성과 합산 · 제품군 평균 대비 등급 · 참고 페이지 고르기
+  insightsServer.ts   성과 기록 모아 읽기 · 참고 페이지 요약 (서버에서 다시 읽음)
   psdExport.ts        같은 레이아웃 트리 → PSD (섹션 폴더 · 텍스트 레이어 · 이미지 레이어, ag-psd)
   templates.ts        스타일 템플릿 5종 (색·글자 크기·정렬 값)
   design.ts           기획안+템플릿 → 오토레이아웃 트리 (미리보기·PNG·피그마 공통)

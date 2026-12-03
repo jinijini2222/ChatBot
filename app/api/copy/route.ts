@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { FALLBACK, MODEL, claude, contextText, costHeaders, errorMessage, hasClaudeKey, usageCostUsd } from "@/lib/claude";
 import { demoCopy } from "@/lib/demo";
+import { REFERENCE_RULES, referenceText } from "@/lib/insights";
+import { loadReferences } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { copySystemPrompt } from "@/lib/prompts";
 import {
@@ -29,7 +31,7 @@ interface CopyRequest {
 
 /** 카피에 필요한 기획안 정보만 추려 텍스트로 만듭니다 (제품 DNA는 이미지용이라 제외) */
 function planText(plan: EditablePlan, withCopy: boolean): string {
-  const { productDNA: _dna, sections, review: _review, ...summary } = plan;
+  const { productDNA: _dna, sections, review: _review, basedOn: _basedOn, ...summary } = plan;
   return JSON.stringify(
     {
       ...summary,
@@ -70,7 +72,11 @@ export async function POST(request: Request) {
   }
 
   const attachments = contextText(body.context ?? []);
-  const material = `<기획안>\n${planText(plan, body.mode === "alternatives")}\n</기획안>\n\n<첨부 자료>\n${attachments || "(없음)"}\n</첨부 자료>`;
+  // 기획 때 고른 잘 팔린 페이지의 헤드카피를 말투·길이 참고용으로 (서버에서 다시 읽음)
+  const references = await loadReferences(plan.basedOn?.map((r) => r.id), category.id).catch(() => []);
+  const material = `<기획안>\n${planText(plan, body.mode === "alternatives")}\n</기획안>\n\n<첨부 자료>\n${attachments || "(없음)"}\n</첨부 자료>${
+    references.length ? `\n\n<참고 페이지>\n${REFERENCE_RULES}\n\n${referenceText(references)}\n</참고 페이지>` : ""
+  }`;
   const system = [{ type: "text" as const, text: copySystemPrompt(category, channel), cache_control: { type: "ephemeral" as const } }];
 
   try {

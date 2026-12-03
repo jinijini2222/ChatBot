@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { FALLBACK, MODEL, claude, contextText, errorMessage, hasClaudeKey, costHeaders, usageCostUsd } from "@/lib/claude";
 import { demoPlan } from "@/lib/demo";
+import { REFERENCE_RULES, referenceText } from "@/lib/insights";
+import { loadReferences } from "@/lib/insightsServer";
 import { getCategory, getChannel } from "@/lib/presets";
 import { planningSystemPrompt } from "@/lib/prompts";
 import { PlanSchema, type ContextItem, type EditablePlan } from "@/lib/schemas";
@@ -14,6 +16,8 @@ interface PlanRequest {
   context: ContextItem[];
   category: string;
   channel: string;
+  /** 참고할 잘 팔린 페이지 (작업 ID) */
+  referenceIds?: string[];
 }
 
 export async function POST(request: Request) {
@@ -22,9 +26,11 @@ export async function POST(request: Request) {
   const channel = getChannel(body.channel);
   const context = body.context ?? [];
   const dnaItem = context.find((c) => c.status === "done" && c.dna);
+  const references = await loadReferences(body.referenceIds, category.id).catch(() => []);
+  const basedOn = references.length ? references.map((r) => ({ id: r.id, title: r.title, conversion: r.conversion })) : undefined;
 
   if (!hasClaudeKey()) {
-    return NextResponse.json(demoPlan(category, channel, Boolean(dnaItem)));
+    return NextResponse.json({ ...demoPlan(category, channel, Boolean(dnaItem)), basedOn });
   }
 
   const transcript = (body.messages ?? [])
@@ -56,7 +62,18 @@ ${transcript || "(대화 없음)"}
 
 <첨부 자료>
 ${attachments || "(첨부 없음)"}
-</첨부 자료>`,
+</첨부 자료>${
+            references.length
+              ? `
+
+<참고 페이지>
+${REFERENCE_RULES}
+- 참고 페이지의 섹션 흐름이 이 제품에도 맞으면 비슷한 순서로 구성하세요.
+
+${referenceText(references)}
+</참고 페이지>`
+              : ""
+          }`,
         },
       ],
     });
@@ -68,6 +85,7 @@ ${attachments || "(첨부 없음)"}
     const result: EditablePlan = {
       ...plan,
       productDNA: plan.productDNA ?? dnaItem?.dna ?? null,
+      basedOn,
       sections: plan.sections.map((s, i) => ({ ...s, id: `s${Date.now().toString(36)}${i}` })),
     };
     return NextResponse.json(result, { headers: costHeaders(usageCostUsd(res.usage)) });

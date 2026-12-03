@@ -7,6 +7,7 @@ import Markdown from "./Markdown";
 import PlanEditor from "./PlanEditor";
 import Preview from "./Preview";
 import ProjectList from "./ProjectList";
+import ReferencePicker from "./ReferencePicker";
 import ReviewPanel from "./ReviewPanel";
 import { addMonthlySpend, getMonthlySpend } from "@/lib/budget";
 import { demoReply } from "@/lib/demo";
@@ -80,6 +81,8 @@ export default function Workspace({
   const [writingCopy, setWritingCopy] = useState(false);
   const [planningImages, setPlanningImages] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  /** 기획에 참고할 잘 팔린 페이지 (작업 ID) */
+  const [referenceIds, setReferenceIds] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState<TemplateId>(RECOMMENDED.beauty);
   const [spentUsd, setSpentUsd] = useState(0);
   const [rightTab, setRightTab] = useState<RightTab>("plan");
@@ -428,6 +431,7 @@ export default function Workspace({
           context: doneContext(),
           category: categoryId,
           channel: channelId,
+          referenceIds: plan ? plan.basedOn?.map((r) => r.id) : referenceIds,
         }),
       });
       if (await handleUnauthorized(res)) return;
@@ -1070,6 +1074,15 @@ export default function Workspace({
                   <br />
                   <b>📋 기획안 만들기</b>를 누르면 정보 요약, 제품 DNA, 섹션 구성안이 여기에 정리됩니다.
                 </p>
+                {storage !== "none" && (
+                  <ReferencePicker
+                    categoryId={categoryId}
+                    categoryLabel={category.label}
+                    excludeId={projectId}
+                    selected={referenceIds}
+                    onChange={setReferenceIds}
+                  />
+                )}
               </div>
             )}
           </div>

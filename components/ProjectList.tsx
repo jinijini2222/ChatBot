@@ -16,7 +16,15 @@ export interface ProjectMeta {
   steps: { plan: boolean; copy: boolean; image: boolean; review?: boolean };
   sectionCount: number;
   costUsd?: number;
+  perf?: { views: number; orders: number; conversion: number | null; basisViews: number } | null;
+  grade?: "상위" | "보통" | "하위" | null;
 }
+
+const GRADE_STYLE = {
+  상위: "bg-emerald-50 text-emerald-700",
+  보통: "bg-gray-100 text-gray-600",
+  하위: "bg-amber-50 text-amber-700",
+} as const;
 
 interface Props {
   currentId: string;
@@ -43,6 +51,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"recent" | "conversion">("recent");
 
   async function load() {
     setError("");
@@ -94,7 +103,9 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
     }
   }
 
-  const shown = (projects ?? []).filter((p) => !query.trim() || p.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = (projects ?? [])
+    .filter((p) => !query.trim() || p.title.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => (sort === "conversion" ? (b.perf?.conversion ?? -1) - (a.perf?.conversion ?? -1) : 0));
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
@@ -124,13 +135,22 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
             ✕
           </button>
         </div>
-        <div className="border-b border-gray-200 bg-white px-5 py-2.5">
+        <div className="flex gap-2 border-b border-gray-200 bg-white px-5 py-2.5">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="제품명으로 찾기"
-            className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-brand"
+            className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm outline-none focus:border-brand"
           />
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+            aria-label="정렬"
+            className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm outline-none focus:border-brand"
+          >
+            <option value="recent">최근 수정 순</option>
+            <option value="conversion">전환율 높은 순</option>
+          </select>
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto p-4">
@@ -154,7 +174,18 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                       {p.costUsd ? ` · 약 $${p.costUsd.toFixed(2)}` : ""}
                     </p>
                   </div>
-                  {p.id === currentId && <span className="shrink-0 text-xs font-medium text-brand">지금 작업</span>}
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {p.id === currentId && <span className="text-xs font-medium text-brand">지금 작업</span>}
+                    {p.perf?.conversion != null && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.grade ? GRADE_STYLE[p.grade] : "bg-gray-100 text-gray-600"}`}
+                        title={`조회 ${p.perf.views.toLocaleString("ko-KR")} · 주문 ${p.perf.orders.toLocaleString("ko-KR")}${p.grade ? "" : " · 같은 제품군 비교 작업이 부족하거나 조회 100회 미만"}`}
+                        data-perf-badge
+                      >
+                        전환율 {p.perf.conversion}%{p.grade && ` · ${p.grade}`}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-2 flex items-center gap-1 text-[11px]">
                   {(
@@ -175,7 +206,7 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                       <button
                         onClick={() => onOpen(p.id)}
                         disabled={Boolean(busyId)}
-                        className="rounded-md bg-gray-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
+                        className="whitespace-nowrap rounded-md bg-gray-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
                       >
                         이어서 하기
                       </button>
@@ -204,7 +235,14 @@ export default function ProjectList({ currentId, onClose, onOpen, onNew, onDelet
                     </button>
                   </div>
                 </div>
-                {perfId === p.id && <PerformancePanel projectId={p.id} sheetsOn={Boolean(sheetUrl)} />}
+                {perfId === p.id && (
+                  <PerformancePanel
+                    projectId={p.id}
+                    sheetsOn={Boolean(sheetUrl)}
+                    onRecorded={() => void load()}
+                    onOpen={p.id !== currentId ? () => onOpen(p.id) : undefined}
+                  />
+                )}
               </div>
             ))
           )}

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { gradeOf, summarize } from "@/lib/insights";
+import { perfPath, projectsWithPerf, readEntries } from "@/lib/insightsServer";
 import { appendPerformance, sheetsEnabled, type PerformanceEntry } from "@/lib/sheets";
-import { getFile, loadProject, metaOf, putFile, storageDriver, validId } from "@/lib/store";
+import { loadProject, metaOf, putFile, storageDriver, validId } from "@/lib/store";
 
 // 작업별 성과 기록. 작업 내용(state.json)과 따로 저장해 자동 저장과 서로 덮어쓰지 않습니다.
 
@@ -8,16 +10,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
-const perfPath = (id: string) => `projects/${id}/performance.json`;
 
-async function readEntries(id: string): Promise<PerformanceEntry[]> {
-  const file = await getFile(perfPath(id)).catch(() => null);
-  if (!file) return [];
-  try {
-    return JSON.parse(file.data.toString("utf8")) as PerformanceEntry[];
-  } catch {
-    return [];
-  }
+/** 누적 성과와 같은 제품군 평균 대비 등급 */
+async function overview(id: string, entries: PerformanceEntry[]) {
+  const summary = summarize(entries);
+  const { projects, rates } = await projectsWithPerf().catch(() => ({ projects: [], rates: {} as Record<string, { rate: number; count: number }> }));
+  const categoryId = projects.find((p) => p.id === id)?.categoryId ?? "";
+  const categoryRate = rates[categoryId] ?? null;
+  return { summary, categoryRate, grade: gradeOf(summary, categoryRate ?? undefined) };
 }
 
 async function check(ctx: Ctx) {
@@ -30,7 +30,8 @@ async function check(ctx: Ctx) {
 export async function GET(_req: Request, ctx: Ctx) {
   const { id, error } = await check(ctx);
   if (error) return error;
-  return NextResponse.json({ entries: await readEntries(id) });
+  const entries = await readEntries(id);
+  return NextResponse.json({ entries, ...(await overview(id, entries)) });
 }
 
 const num = (v: unknown): number | null => {
@@ -77,5 +78,5 @@ export async function POST(req: Request, ctx: Ctx) {
       sheetError = err instanceof Error ? err.message : "구글 시트에 기록하지 못했어요.";
     }
   }
-  return NextResponse.json({ entries, sheet, sheetError });
+  return NextResponse.json({ entries, ...(await overview(id, entries)), sheet, sheetError });
 }

@@ -4,6 +4,7 @@ import { checkCopy } from "@/lib/compliance";
 import { demoCopy, demoPlan, demoReview } from "@/lib/demo";
 import { applyEdit, buildDesign, type DesignNode, type FrameNode } from "@/lib/design";
 import { dropshotPromptWithDNA, gptPromptWithDNA, parsePrices } from "@/lib/images";
+import { MIN_VIEWS, categoryRates, gradeOf, pickReferences, referenceText, summarize } from "@/lib/insights";
 import { CATEGORIES, CHANNELS, getCategory, getChannel } from "@/lib/presets";
 import { copySystemPrompt, planningSystemPrompt, reviewSystemPrompt } from "@/lib/prompts";
 import { applyIssue, canApply, reviewDone, reviewSignature, setIssueStatus, toReview } from "@/lib/review";
@@ -225,4 +226,41 @@ test("구글 시트 행: 수식 막기 · 단계 표시 · 열기 링크 · 바�
   expect(statusChanged(null, meta)).toBe(true);
   expect(conversion({ views: 1000, orders: 25 })).toBe(2.5);
   expect(conversion({ views: 0, orders: 3 })).toBeNull();
+});
+
+test("성과 기반 개선: 기록 합산 · 제품군 평균 대비 등급 · 참고 페이지 고르기", async () => {
+  const rec = (views: number | null, orders: number | null, date = "2026-12-01") => ({ views, orders, revenue: null, date });
+  // 합산 · 조회/주문이 같이 있는 기록만 전환율에
+  const s = summarize([rec(1000, 20), rec(500, 15, "2026-12-08"), rec(null, 5, "2026-12-03")])!;
+  expect([s.views, s.orders, s.basisViews, s.basisOrders, s.conversion, s.records, s.lastDate]).toEqual([1500, 40, 1500, 35, 2.33, 3, "2026-12-08"]);
+  expect(summarize([])).toBeNull();
+  expect(summarize([rec(null, 3)])!.conversion).toBeNull();
+
+  const item = (id: string, categoryId: string, views: number, orders: number) => ({ id, categoryId, perf: summarize([rec(views, orders)]) });
+  const items = [
+    item("a", "beauty", 1000, 50), // 5%
+    item("b", "beauty", 1000, 22), // 2.2%
+    item("c", "beauty", 1000, 5), // 0.5%
+    item("d", "beauty", MIN_VIEWS - 1, 30), // 조회 부족 → 비교 제외
+    item("e", "food", 1000, 40), // 혼자 → 등급 없음
+    { id: "f", categoryId: "beauty", perf: null },
+  ];
+  const rates = categoryRates(items);
+  expect(rates.get("beauty")).toEqual({ rate: 2.57, count: 3 });
+  expect(rates.get("food")).toEqual({ rate: 4, count: 1 });
+  expect(items.map((it) => gradeOf(it.perf, rates.get(it.categoryId)))).toEqual(["상위", "보통", "하위", null, null, null]);
+
+  // 참고: 같은 제품군 · 평균 이상 · 주문 있음 · 자기 자신 제외 · 전환율 순
+  expect(pickReferences(items, "beauty").map((r) => r.id)).toEqual(["a"]);
+  expect(pickReferences(items, "beauty", "a")).toEqual([]);
+  expect(pickReferences(items, "food").map((r) => r.id)).toEqual(["e"]);
+  expect(pickReferences([item("z", "food", 1000, 0)], "food")).toEqual([]);
+
+  const text = referenceText([
+    { id: "a", title: "A", channelId: "coupang", conversion: 5, views: 1000, orders: 50, sections: [{ name: "인트로", headline: "촉촉함 그대로" }, { name: "구성" }] },
+  ]);
+  expect(text).toContain("전환율 5%");
+  expect(text).toContain('1. 인트로 — "촉촉함 그대로"');
+  expect(text).toContain("2. 구성");
+  expect(text).not.toContain("A"); // 다른 제품의 이름은 넘기지 않음
 });

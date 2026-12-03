@@ -98,7 +98,13 @@ export interface SectionImage {
 }
 
 export type PlanSection = z.infer<typeof PlanSectionSchema> & { id: string; copy?: SectionCopy; image?: SectionImage };
-export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[]; review?: Review };
+/** 기획할 때 참고한 잘 팔린 페이지 */
+export interface PlanReference {
+  id: string;
+  title: string;
+  conversion: number;
+}
+export type EditablePlan = Omit<Plan, "sections"> & { sections: PlanSection[]; review?: Review; basedOn?: PlanReference[] };
 
 export type ContextKind = "image" | "pdf" | "sheet" | "url";
 
@@ -153,3 +159,19 @@ export interface Review {
   /** 검수할 때의 카피·이미지 상태 (바뀌었는지 비교용) */
   signature: string;
 }
+
+// ---- 성과 기반 개선 ----
+
+export const ImproveSchema = z.object({
+  summary: z.string().describe("성과를 보고 내린 진단 한두 문장 (한국어). 숫자는 받은 그대로"),
+  items: z
+    .array(
+      z.object({
+        section: z.string().describe("고칠 섹션 이름 그대로. 페이지 전체에 대한 제안이면 \"전체\""),
+        problem: z.string().describe("전환을 막고 있을 수 있는 점 한 문장"),
+        suggestion: z.string().describe("구체적인 수정 제안. 새 헤드카피를 제안하면 따옴표 안에 문구를 씀"),
+      }),
+    )
+    .describe("효과가 클 것부터 3~6개"),
+});
+export type Improvement = z.infer<typeof ImproveSchema>;

@@ -1,5 +1,6 @@
 import type { Category, Channel } from "./presets";
-import type { Aspect, EditablePlan, ProductDNA, ReviewOutput, SectionCopy, SectionImage } from "./schemas";
+import type { Aspect, EditablePlan, Improvement, ProductDNA, ReviewOutput, SectionCopy, SectionImage } from "./schemas";
+import type { Grade, PerfSummary, ReferenceDigest } from "./insights";
 import { checkCopy } from "./compliance";
 
 // API 키가 없을 때 쓰는 데모 응답. 실제 대화 흐름(질문 → 요약 → 섹션 구성안)을 흉내 냅니다.
@@ -232,5 +233,51 @@ export function demoReview(plan: EditablePlan, category: Category): ReviewOutput
       ? `데모 검수: 고칠 곳 ${issues.length}개를 찾았어요. API 키를 넣으면 Claude가 표시광고·근거·이미지 일치·맞춤법을 정밀하게 검수해요.`
       : "데모 검수: 기본 목록으로는 문제를 찾지 못했어요.",
     issues,
+  };
+}
+
+// ---- 성과 기반 개선 데모 ----
+
+export function demoImprove(
+  sections: { name: string; copy?: SectionCopy }[],
+  perf: PerfSummary,
+  grade: Grade | null,
+  categoryRate: number | null,
+  reference: ReferenceDigest | null,
+): Improvement {
+  const items: Improvement["items"] = [];
+  const first = sections[0];
+  if (first) {
+    items.push({
+      section: first.name,
+      problem: "첫 화면 헤드카피가 고객이 얻는 혜택을 바로 말하지 않으면 스크롤 전에 이탈할 수 있어요.",
+      suggestion: `헤드카피를 고객의 고민 + 해결 한 줄로 바꿔 보세요.${first.copy?.headline ? ` (지금: "${first.copy.headline}")` : ""}`,
+    });
+  }
+  const missing = sections.filter((s) => s.copy && JSON.stringify(s.copy).includes("[자료 필요"));
+  if (missing.length) {
+    items.push({
+      section: missing[0].name,
+      problem: "[자료 필요] 표시가 남아 있어 신뢰 근거가 비어 있어요.",
+      suggestion: "시험성적서·인증서·실사용 후기를 받아 실제 내용으로 채우거나, 문장을 빼 주세요.",
+    });
+  }
+  if (reference) {
+    const names = reference.sections.map((s) => s.name).slice(0, 5).join(" → ");
+    items.push({
+      section: "전체",
+      problem: `같은 제품군에서 전환율 ${reference.conversion}%였던 "${reference.title}"과 섹션 흐름이 달라요.`,
+      suggestion: `참고 페이지의 앞부분 흐름(${names})을 비교해 보고, 구매를 망설이게 하는 정보를 앞쪽으로 당겨 보세요.`,
+    });
+  }
+  items.push({
+    section: "전체",
+    problem: "가격·구성·배송 안내가 아래쪽에만 있으면 구매 결정이 늦어질 수 있어요.",
+    suggestion: "인트로 바로 아래에 구성·혜택 요약 섹션을 넣어 보세요.",
+  });
+  const vs = categoryRate !== null && grade ? ` 같은 제품군 평균 ${categoryRate}% 대비 ${grade}이에요.` : "";
+  return {
+    summary: `데모 진단: 전환율 ${perf.conversion ?? "–"}% (조회 ${perf.views.toLocaleString("ko-KR")} · 주문 ${perf.orders.toLocaleString("ko-KR")}).${vs} API 키를 넣으면 Claude가 카피와 성과를 읽고 구체적으로 제안해요.`,
+    items,
   };
 }
