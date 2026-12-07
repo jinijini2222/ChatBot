@@ -409,3 +409,22 @@ test("기획전: 준비된 기획·카피 붙여 넣기 → 섹션·카피로 �
   expect(row[1]).toBe("[기획전] 여름 쿨 세일");
   expect(row[13]).toContain("https://app.example.com/promo?project=p-promo1");
 });
+
+test("이미지 프롬프트 15단계: 설계 → 구조화 프롬프트 · 빈 칸 생략 · 지식 베이스가 지침에 들어감", async () => {
+  const { briefToPrompt, emptyBrief, BRIEF_FIELDS } = await import("@/lib/images");
+  const { imageSystemPrompt } = await import("@/lib/prompts");
+  const { getCategory, getChannel } = await import("@/lib/presets");
+  expect(BRIEF_FIELDS).toHaveLength(16);
+  const prompt = briefToPrompt(
+    { ...emptyBrief(), purpose: "첫 화면", concept: "미니멀", subject: "제품 중앙", camera: "85mm 정면", preserve: ["로고 위치"], exclude: ["글자", "워터마크"], output: "상단 여백" },
+    "landscape",
+  );
+  expect(prompt).toBe(
+    "[제작 목적 및 콘셉트]\n첫 화면 미니멀\n\n[핵심 피사체]\n제품 중앙\n\n[카메라]\n85mm 정면\n\n[표현 품질 및 제약]\n유지: 로고 위치. 제외: 글자, 워터마크.\n\n[출력]\n가로 3:2. 상단 여백",
+  );
+  expect(prompt).not.toContain("[행동]");
+  const sys = imageSystemPrompt(getCategory("beauty"), getChannel("smartstore"));
+  for (const word of ["15단계", "Purpose", "Three-quarter View", "최종 품질 검수 체크리스트", "제품 DNA"]) expect(sys).toContain(word);
+  // 같은 조합이면 지침이 똑같아 캐시됨
+  expect(imageSystemPrompt(getCategory("beauty"), getChannel("smartstore"))).toBe(sys);
+});

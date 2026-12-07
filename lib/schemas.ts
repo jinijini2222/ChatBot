@@ -68,16 +68,35 @@ export const SHOT_TYPES = ["연출 컷", "디테일 컷", "사용 장면", "분�
 export type ShotType = (typeof SHOT_TYPES)[number];
 export type Aspect = "portrait" | "square" | "landscape";
 
+// AI 이미지 프롬프트 지식 베이스의 15단계 구조 (docs/IMAGE_PROMPT_KNOWLEDGE.md)
+export const ImageBriefSchema = z.object({
+  purpose: z.string().describe("01 제작 목적: 이 섹션에서의 역할, 타깃, 시선 우선순위, 카피 여백"),
+  concept: z.string().describe("02 콘셉트: 메인 스타일 하나(+보조 한두 개), 아트 디렉션"),
+  subject: z.string().describe("03 핵심 피사체: 제품의 위치·방향·보이는 면, 인물·보조 사물의 수량·외형·역할. 확인 안 된 제품 디테일은 만들지 않음"),
+  action: z.string().describe("04 행동: 자세·손·시선·접촉·동작. 인물·움직임이 없으면 빈 문자열"),
+  environment: z.string().describe("05 환경: 장소, 바닥·벽 소재, 소품, 전경·중경·후경, 시간대"),
+  composition: z.string().describe("06 구도: 배치, 화면 점유율(예: 제품 높이 화면의 약 45%), 여백, 크롭"),
+  camera: z.string().describe("07 카메라: 앵글, 높이, 거리, 초점거리 표현, 초점 대상과 심도"),
+  lighting: z.string().describe("08 조명: 주광원 위치·방향, 확산 정도, 보조광, 그림자·접지·반사"),
+  color: z.string().describe("09 색상: 메인·보조·포인트 색, 명도·채도·대비, 색온도. 제품 실제 색 우선"),
+  material: z.string().describe("10 재질: 표면 소재, 거칠기, 반사, 투과, 미세 질감"),
+  atmosphere: z.string().describe("11 분위기: 감성을 관찰 가능한 시각 요소로"),
+  effects: z.string().describe("12 시각 효과: 발생점 → 경로 → 도착점. 필요 없으면 빈 문자열"),
+  rendering: z.string().describe("13 표현 품질: 실사·3D·일러스트, 선명해야 할 대상, 보정"),
+  preserve: z.array(z.string()).describe("14 유지: 바꾸면 안 되는 것 (제품 형태·색·로고 위치 등)"),
+  exclude: z.array(z.string()).describe("14 제외: 왜곡, 피사체 복제, 비정상적인 손, 글자, 워터마크 등"),
+  output: z.string().describe("15 출력: 비율, 배경, 크롭 허용 범위, 카피 안전 영역"),
+});
+export type ImageBrief = z.infer<typeof ImageBriefSchema>;
+
 export const ImagePlanSchema = z.object({
   items: z.array(
     z.object({
       sectionId: z.string().describe("입력으로 받은 섹션 id 그대로"),
       shotType: z.enum(SHOT_TYPES),
-      concept: z.string().describe("이 섹션 이미지의 연출 설명 (한국어 1~2문장)"),
-      gptPrompt: z
-        .string()
-        .describe("GPT Image용 영어 프롬프트. 구도·배경·조명·소품·분위기를 구체적으로. 이미지 안에 글자를 넣지 않음"),
-      dropshotPrompt: z.string().describe("드롭샷 AI 스튜디오용 한국어 프롬프트. 같은 장면을 한국어로 구체적으로"),
+      concept: z.string().describe("이 섹션 이미지의 연출을 판매자에게 설명하는 한국어 1~2문장 요약"),
+      brief: ImageBriefSchema.describe("15단계 프롬프트 설계 (한국어). 이미지 없음이면 모든 항목을 빈 값으로"),
+      assumptions: z.array(z.string()).describe("판매자가 정하지 않아 기본값으로 정한 핵심 가정 0~3개 (짧게)"),
       useReference: z.boolean().describe("제품이 화면에 보이는 컷이면 true (제품 사진을 참조해 생성)"),
       aspect: z.enum(["portrait", "square", "landscape"]),
     }),
@@ -87,6 +106,10 @@ export const ImagePlanSchema = z.object({
 export interface SectionImage {
   shotType: ShotType;
   concept: string;
+  /** 15단계 프롬프트 설계 (고치면 두 프롬프트가 다시 만들어짐) */
+  brief?: ImageBrief;
+  /** 판매자가 정하지 않아 기본값으로 정한 가정 */
+  assumptions?: string[];
   gptPrompt: string;
   dropshotPrompt: string;
   useReference: boolean;

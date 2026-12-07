@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pickSetting, pngSize, runFullFlow, tab } from "./helpers";
+import { openTab, pickSetting, pngSize, runFullFlow, tab } from "./helpers";
 
 // 제품군 6종 × 채널 4종을 골고루 섞어 처음부터 끝까지 확인합니다.
 const CASES = [
@@ -75,4 +75,31 @@ test("위험 표현 경고와 고친 뒤 사라짐", async ({ page }) => {
   await expect(page.getByText("⚠ 최고")).toBeVisible();
   await page.getByLabel("헤드카피").nth(1).fill("피부가 먼저 아는 촉촉함");
   await expect(page.getByText("⚠ 최고")).toHaveCount(0);
+});
+
+test("이미지 프롬프트: 15단계 설계 보기 · 칸을 고치면 최종 프롬프트가 다시 만들어짐", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder(/제품에 대해 알려주세요/).fill("테스트 제품");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("입력 중…")).toHaveCount(0);
+  await page.getByRole("button", { name: /기획안 만들기/ }).click();
+  await expect(page.getByText("섹션 구성안")).toBeVisible();
+  await openTab(page, "이미지", page.getByRole("button", { name: /이미지 기획하기/ }));
+  await page.getByRole("button", { name: /이미지 기획하기/ }).click();
+
+  await page.getByRole("button", { name: "프롬프트 설계 보기" }).first().click();
+  const panel = page.locator("[data-prompt-panel]").first();
+  await expect(panel.locator("[data-brief] textarea")).toHaveCount(16);
+  await expect(panel.getByLabel("07 카메라")).toHaveValue(/85mm/);
+  await expect(panel.locator("[data-assumptions]")).toBeVisible();
+  const final = panel.locator("[data-final-prompt]");
+  await expect(final).toHaveValue(/\[제작 목적 및 콘셉트\]/);
+  await expect(final).toHaveValue(/\[출력\]\n세로 2:3/);
+
+  // 칸을 고치면 최종 프롬프트에 바로 반영
+  await panel.getByLabel("08 조명").fill("오른쪽 위에서 들어오는 강한 직사광, 선명한 그림자");
+  await expect(final).toHaveValue(/오른쪽 위에서 들어오는 강한 직사광/);
+  // 비율을 바꾸면 출력 항목도
+  await page.getByLabel("비율").first().selectOption("square");
+  await expect(final).toHaveValue(/정사각 1:1/);
 });

@@ -7,6 +7,7 @@ import { imageSystemPrompt } from "@/lib/prompts";
 import { categoryFor, type WorkKind } from "@/lib/promo";
 
 import { guideText } from "@/lib/guides";
+import { briefToPrompt } from "@/lib/images";
 import { loadEffectiveGuide } from "@/lib/guideStore";
 import { ImagePlanSchema, type EditablePlan, type SectionImage } from "@/lib/schemas";
 
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       oneLiner: plan.oneLiner,
       target: plan.target,
       tone: plan.tone,
-      productLooks: plan.productDNA ? `${plan.productDNA.shape} / ${plan.productDNA.colors.join(", ")}` : "(제품 사진 없음)",
+      productDNA: plan.productDNA ?? "(제품 사진 없음 — 제품 형태·색·로고 세부를 지어내지 말 것)",
       sections: plan.sections.map((s) => ({ id: s.id, name: s.name, goal: s.goal, keyMessage: s.keyMessage, copy: s.copy })),
     },
     null,
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
   try {
     const res = await claude().beta.messages.parse({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: 20000,
       ...FALLBACK,
       output_config: { effort: "medium", format: betaZodOutputFormat(ImagePlanSchema) },
       system: [
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
       messages: [
         {
           role: "user",
-          content: `<기획안>\n${material}\n</기획안>\n\n${guideBlock ? `${guideBlock}\n\n` : ""}제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n모든 섹션(${plan.sections.length}개)의 이미지를 기획하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
+          content: `<기획안>\n${material}\n</기획안>\n\n${guideBlock ? `${guideBlock}\n\n` : ""}제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n모든 섹션(${plan.sections.length}개)의 이미지를 15단계 brief로 설계하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
         },
       ],
     });
@@ -77,7 +78,8 @@ export async function POST(request: Request) {
       const found = out.find((x) => x.sectionId === s.id) ?? out[i];
       if (found) {
         const { sectionId: _id, ...image } = found;
-        images[s.id] = { ...image, useReference: body.hasReference && image.useReference };
+        const prompt = image.shotType === "이미지 없음" ? "" : briefToPrompt(image.brief, image.aspect);
+        images[s.id] = { ...image, gptPrompt: prompt, dropshotPrompt: prompt, useReference: body.hasReference && image.useReference };
       }
     });
     return NextResponse.json({ images }, { headers: costHeaders(usageCostUsd(res.usage)) });
