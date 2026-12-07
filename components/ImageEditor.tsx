@@ -26,6 +26,10 @@ interface Props {
   onGenerateAll: (quality: ImageQuality) => void;
   onUpload: (sectionId: string, file: File, source: "dropshot" | "upload") => void;
   onRemove: (sectionId: string) => void;
+  /** 이 섹션의 프롬프트만 다시 설계 (요청은 비워도 됨) */
+  onRegenerate: (sectionId: string, instruction: string) => void;
+  /** 프롬프트를 다시 만드는 중인 섹션 */
+  regenerating: string[];
 }
 
 export const needsImage = (s: PlanSection) => Boolean(s.image && s.image.shotType !== "이미지 없음");
@@ -133,6 +137,8 @@ export default function ImageEditor(props: Props) {
             onGenerate={() => props.onGenerate(s.id, quality)}
             onUpload={(file, source) => props.onUpload(s.id, file, source)}
             onRemove={() => props.onRemove(s.id)}
+            regenerating={props.regenerating.includes(s.id)}
+            onRegenerate={(instruction) => props.onRegenerate(s.id, instruction)}
           />
         ))}
 
@@ -156,6 +162,8 @@ function ImageCard({
   onGenerate,
   onUpload,
   onRemove,
+  regenerating,
+  onRegenerate,
 }: {
   index: number;
   section: PlanSection;
@@ -166,8 +174,12 @@ function ImageCard({
   onGenerate: () => void;
   onUpload: (file: File, source: "dropshot" | "upload") => void;
   onRemove: () => void;
+  regenerating: boolean;
+  onRegenerate: (instruction: string) => void;
 }) {
   const image = section.image;
+  const [asking, setAsking] = useState(false);
+  const [instruction, setInstruction] = useState("");
   const url = useImageUrl(image?.imageId);
   const [showPrompts, setShowPrompts] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -227,7 +239,44 @@ function ImageCard({
             ))}
           </select>
         )}
+        <button
+          onClick={() => setAsking((v) => !v)}
+          disabled={regenerating}
+          className="ml-auto rounded-md border border-gray-300 px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          title="이 섹션의 이미지 프롬프트만 다시 설계합니다 (만든 이미지는 그대로)"
+        >
+          {regenerating ? "프롬프트 만드는 중…" : "↻ 프롬프트 다시 만들기"}
+        </button>
       </div>
+      {asking && !regenerating && (
+        <div className="mt-2 flex gap-1.5" data-regenerate-ask>
+          <input
+            autoFocus
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                onRegenerate(instruction.trim());
+                setAsking(false);
+                setInstruction("");
+              }
+            }}
+            placeholder="바꾸고 싶은 점 (비워도 됨) 예: 더 따뜻한 오후 햇살, 위에서 내려다보는 구도"
+            aria-label="프롬프트 요청"
+            className={`${field} flex-1`}
+          />
+          <button
+            onClick={() => {
+              onRegenerate(instruction.trim());
+              setAsking(false);
+              setInstruction("");
+            }}
+            className="shrink-0 rounded-md bg-gray-900 px-3 text-xs font-medium text-white"
+          >
+            다시 만들기
+          </button>
+        </div>
+      )}
       <textarea
         className={`${field} mt-2 resize-y text-gray-700`}
         rows={2}

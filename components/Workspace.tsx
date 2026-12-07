@@ -94,6 +94,8 @@ export default function Workspace({
   const [planning, setPlanning] = useState(false);
   const [writingCopy, setWritingCopy] = useState(false);
   const [planningImages, setPlanningImages] = useState(false);
+  /** 프롬프트를 다시 만드는 중인 섹션 */
+  const [regenerating, setRegenerating] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
   /** 기획에 참고할 잘 팔린 페이지 (작업 ID) */
   const [referenceIds, setReferenceIds] = useState<string[]>([]);
@@ -132,7 +134,7 @@ export default function Workspace({
     ? "plan"
     : writingCopy
       ? "copy"
-      : planningImages || plan?.sections.some((s) => s.image?.status === "generating")
+      : planningImages || regenerating.length > 0 || plan?.sections.some((s) => s.image?.status === "generating")
         ? "image"
         : reviewing
           ? "review"
@@ -734,6 +736,50 @@ export default function Workspace({
     }
   }
 
+  /** 한 섹션의 이미지 프롬프트만 다시 설계 (만든 이미지는 그대로) */
+  async function regeneratePrompt(sectionId: string, instruction: string) {
+    const section = plan?.sections.find((s) => s.id === sectionId);
+    if (!plan || !section || regenerating.includes(sectionId)) return;
+    setRegenerating((prev) => [...prev, sectionId]);
+    try {
+      const res = await fetch("/api/images/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan,
+          category: categoryId,
+          channel: channelId,
+          guideId: guideId || undefined,
+          kind,
+          hasReference: Boolean(reference),
+          sectionId,
+          instruction,
+        }),
+      });
+      if (await handleUnauthorized(res)) return;
+      addHeaderCost(res);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      const next = (data.images as Record<string, SectionImage>)[sectionId];
+      if (!next) throw new Error("프롬프트를 받지 못했어요.");
+      setPlan(
+        (prev) =>
+          prev && {
+            ...prev,
+            sections: prev.sections.map((s) =>
+              s.id === sectionId
+                ? { ...s, image: { ...next, imageId: s.image?.imageId, source: s.image?.source, status: s.image?.status === "generating" ? "generating" : "idle", error: undefined } }
+                : s,
+            ),
+          },
+      );
+    } catch (err) {
+      patchImage(sectionId, { error: `프롬프트 다시 만들기 실패: ${err instanceof Error ? err.message : "다시 시도해 주세요."}` });
+    } finally {
+      setRegenerating((prev) => prev.filter((id) => id !== sectionId));
+    }
+  }
+
   async function generateImage(sectionId: string, quality: ImageQuality) {
     const section = plan?.sections.find((s) => s.id === sectionId);
     const image = section?.image;
@@ -1255,6 +1301,8 @@ export default function Workspace({
                 onGenerateAll={(q) => void generateAllImages(q)}
                 onUpload={(id, file, source) => void uploadImage(id, file, source)}
                 onRemove={removeImage}
+                regenerating={regenerating}
+                onRegenerate={(id, instruction) => void regeneratePrompt(id, instruction)}
               />
             ) : rightTab === "review" && plan ? (
               <ReviewPanel
