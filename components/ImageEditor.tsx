@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ASPECT_LABEL, QUALITY_LABEL, dropshotPromptWithDNA, type ImageQuality, type ImageSettings } from "@/lib/images";
+import { ASPECT_LABEL, BRIEF_FIELDS, QUALITY_LABEL, briefToPrompt, dropshotPromptWithDNA, type ImageQuality, type ImageSettings } from "@/lib/images";
 import { useImageUrl } from "@/lib/imagedb";
 import { SHOT_TYPES, type Aspect, type EditablePlan, type PlanSection, type SectionImage } from "@/lib/schemas";
 
@@ -211,7 +211,12 @@ function ImageCard({
         {!none && (
           <select
             value={image.aspect}
-            onChange={(e) => onSet({ aspect: e.target.value as Aspect })}
+            onChange={(e) => {
+              const aspect = e.target.value as Aspect;
+              if (!image.brief) return onSet({ aspect });
+              const prompt = briefToPrompt(image.brief, aspect);
+              onSet({ aspect, gptPrompt: prompt, dropshotPrompt: prompt });
+            }}
             className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-xs"
             aria-label="비율"
           >
@@ -293,7 +298,7 @@ function ImageCard({
                   제품 사진 참조
                 </label>
                 <button onClick={() => setShowPrompts((v) => !v)} className="hover:text-gray-800">
-                  {showPrompts ? "프롬프트 닫기" : "프롬프트 보기"}
+                  {showPrompts ? "프롬프트 닫기" : image.brief ? "프롬프트 설계 보기" : "프롬프트 보기"}
                 </button>
                 {url && (
                   <button onClick={onRemove} className="ml-auto hover:text-red-600">
@@ -317,28 +322,87 @@ function ImageCard({
           />
 
           {showPrompts && (
-            <div className="mt-3 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
-              <label className="block text-xs font-semibold text-gray-600">
-                GPT Image 프롬프트 (영어)
-                <textarea
-                  className={`${field} mt-1 resize-y font-normal`}
-                  rows={4}
-                  value={image.gptPrompt}
-                  onChange={(e) => onSet({ gptPrompt: e.target.value })}
-                />
-              </label>
-              <label className="block text-xs font-semibold text-gray-600">
-                드롭샷 프롬프트 (한국어)
-                <textarea
-                  className={`${field} mt-1 resize-y font-normal`}
-                  rows={3}
-                  value={image.dropshotPrompt}
-                  onChange={(e) => onSet({ dropshotPrompt: e.target.value })}
-                />
-              </label>
+            <div className="mt-3 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3" data-prompt-panel>
+              {image.brief ? (
+                <>
+                  <div>
+                    <p className="text-xs font-semibold text-gray-600">프롬프트 설계 (15단계)</p>
+                    <p className="mt-0.5 text-[11px] text-gray-500">칸을 고치면 아래 최종 프롬프트가 바로 다시 만들어져요. 비운 칸은 빠져요.</p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2" data-brief>
+                    {BRIEF_FIELDS.map((f) => {
+                      const list = f.key === "preserve" || f.key === "exclude";
+                      const value = list ? (image.brief![f.key] as string[]).join("\n") : (image.brief![f.key] as string);
+                      return (
+                        <label key={f.key} className="block text-[11px] font-semibold text-gray-600">
+                          <span className="text-brand">{f.no}</span> {f.label}
+                          <span className="ml-1 font-normal text-gray-400">{f.hint}</span>
+                          <textarea
+                            className={`${field} mt-0.5 resize-y font-normal`}
+                            rows={2}
+                            value={value}
+                            aria-label={`${f.no} ${f.label}`}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              const brief = {
+                                ...image.brief!,
+                                [f.key]: list ? v.split("\n").map((x) => x.trim()).filter(Boolean) : v,
+                              };
+                              const prompt = briefToPrompt(brief, image.aspect);
+                              onSet({ brief, gptPrompt: prompt, dropshotPrompt: prompt });
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {image.assumptions && image.assumptions.length > 0 && (
+                    <div className="rounded-md bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800" data-assumptions>
+                      <b>정해 둔 가정</b> (다르면 위 칸을 고쳐 주세요)
+                      <ul className="mt-0.5 list-disc pl-4">
+                        {image.assumptions.map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <label className="block text-xs font-semibold text-gray-600">
+                    최종 프롬프트 (GPT Image · 드롭샷 공통)
+                    <textarea
+                      className={`${field} mt-1 resize-y font-normal`}
+                      rows={8}
+                      value={image.gptPrompt}
+                      onChange={(e) => onSet({ gptPrompt: e.target.value, dropshotPrompt: e.target.value })}
+                      data-final-prompt
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="block text-xs font-semibold text-gray-600">
+                    GPT Image 프롬프트
+                    <textarea
+                      className={`${field} mt-1 resize-y font-normal`}
+                      rows={4}
+                      value={image.gptPrompt}
+                      onChange={(e) => onSet({ gptPrompt: e.target.value })}
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">
+                    드롭샷 프롬프트 (한국어)
+                    <textarea
+                      className={`${field} mt-1 resize-y font-normal`}
+                      rows={3}
+                      value={image.dropshotPrompt}
+                      onChange={(e) => onSet({ dropshotPrompt: e.target.value })}
+                    />
+                  </label>
+                  <p className="text-[11px] text-gray-500">예전 방식으로 기획된 섹션이에요. 위의 <b>기획 다시 하기</b>를 누르면 15단계 설계로 바뀌어요.</p>
+                </>
+              )}
               <p className="text-[11px] leading-relaxed text-gray-500">
                 {dna
-                  ? "생성·복사할 때 제품 DNA(형태·색상·소재·로고·유지할 디테일)가 두 프롬프트 끝에 자동으로 붙습니다."
+                  ? "생성·복사할 때 제품 DNA(형태·색상·소재·로고·유지할 디테일)가 프롬프트 끝에 자동으로 붙습니다."
                   : "제품 DNA가 없어요. 채팅에 제품 사진을 올리고 기획안을 다시 만들면 제품 모양을 고정할 수 있어요."}
               </p>
             </div>

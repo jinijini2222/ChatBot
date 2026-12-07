@@ -1,5 +1,6 @@
 import type { Category, Channel } from "./presets";
-import type { Aspect, EditablePlan, Improvement, ProductDNA, ReviewOutput, SectionCopy, SectionImage } from "./schemas";
+import type { Aspect, EditablePlan, ImageBrief, Improvement, ProductDNA, ReviewOutput, SectionCopy, SectionImage } from "./schemas";
+import { briefToPrompt, emptyBrief } from "./images";
 import type { Grade, PerfSummary, ReferenceDigest } from "./insights";
 import { checkCopy } from "./compliance";
 
@@ -101,34 +102,77 @@ export function demoCopy(name: string, index: number, variant = 0): SectionCopy 
   };
 }
 
-const DEMO_SHOTS: { shotType: SectionImage["shotType"]; aspect: Aspect; concept: string; gpt: string; drop: string }[] = [
+const DEMO_EXCLUDE = ["이미지 안의 글자·문구·숫자", "워터마크", "제품 형태 왜곡", "피사체 복제"];
+const brief = (b: Partial<ImageBrief>): ImageBrief => ({ ...emptyBrief(), exclude: DEMO_EXCLUDE, ...b });
+
+const DEMO_SHOTS: { shotType: SectionImage["shotType"]; aspect: Aspect; concept: string; brief: ImageBrief }[] = [
   {
     shotType: "연출 컷",
     aspect: "portrait",
-    concept: "밝은 대리석 위에 제품을 세우고 아침 햇살이 비스듬히 들어오는 메인 컷.",
-    gpt: "Hero shot of the product standing on a white marble surface, soft morning sunlight from the left, gentle shadows, clean minimal background, eye-level camera, 85mm lens look.",
-    drop: "흰 대리석 위에 제품을 세우고, 왼쪽에서 부드러운 아침 햇살이 들어오는 깔끔한 메인 연출 컷. 눈높이 시점.",
+    concept: "밝은 대리석 위에 제품을 세우고 아침 햇살이 비스듬히 들어오는 메인 컷. (데모)",
+    brief: brief({
+      purpose: "상세페이지 첫 화면. 제품이 바로 눈에 들어오고, 상단에 헤드카피를 얹을 여백이 필요하다.",
+      concept: "프리미엄 미니멀, 자연광 상업 제품 사진.",
+      subject: "제품 1개가 화면 중앙 하단에 정면을 향해 서 있다. 라벨이 정면으로 보인다.",
+      environment: "흰 대리석 상판과 웜 아이보리 벽. 소품은 마른 유칼립투스 한 가지만 왼쪽 뒤에 흐리게.",
+      composition: "중앙 대칭. 제품 높이는 화면의 약 45%, 상단 약 25%는 비워 카피 여백으로 둔다.",
+      camera: "제품 높이의 아이레벨 정면, 85mm 표준 망원 표현, f/5.6 수준으로 제품 전체 선명.",
+      lighting: "화면 왼쪽 45도에서 들어오는 부드러운 아침 확산광, 오른쪽 약한 반사판. 제품 아래 자연스러운 접지 그림자.",
+      color: "웜 미니멀 팔레트 (#F3EFE8, #D8CAB9) 위에 제품 본래 색 유지. 낮은 채도, 부드러운 대비.",
+      material: "대리석의 은은한 결과 제품 표면의 무광 질감이 구분되게.",
+      atmosphere: "맑고 정돈된 아침, 깨끗하고 차분한 느낌.",
+      rendering: "고급 상업 제품 사진, 실사. 라벨 경계와 캡 마감이 선명하게.",
+      preserve: ["제품 형태·비율·색상", "라벨·로고 위치"],
+      output: "배경은 위아래로 여유 있게, 제품이 잘리지 않게.",
+    }),
   },
   {
     shotType: "디테일 컷",
     aspect: "square",
-    concept: "제품 질감이 보이도록 가까이 찍은 클로즈업 컷.",
-    gpt: "Macro close-up of the product texture and surface finish, shallow depth of field, soft diffused studio light, neutral beige background.",
-    drop: "제품 표면 질감이 잘 보이는 접사 클로즈업. 배경은 부드러운 베이지, 얕은 심도.",
+    concept: "제품 질감이 보이도록 가까이 찍은 클로즈업 컷. (데모)",
+    brief: brief({
+      purpose: "제형·표면 질감을 보여 주는 디테일 섹션.",
+      concept: "매크로 디테일, 클린 스튜디오.",
+      subject: "제품 입구와 표면 일부를 화면 가득 크게. 내용물 한 방울이 입구에 맺혀 있다.",
+      environment: "부드러운 베이지 단색 배경.",
+      composition: "제품 일부가 화면의 약 70%를 차지하는 클로즈업, 오른쪽 아래로 대각선 배치.",
+      camera: "45도 위에서 내려다보는 100mm 매크로 표현, 얕은 심도(f/2.8)로 입구에 초점.",
+      lighting: "위쪽 큰 소프트박스의 확산광, 표면에 길고 부드러운 하이라이트 한 줄.",
+      color: "베이지 배경과 제품 본래 색, 따뜻한 색온도.",
+      material: "제형의 투명도·윤기와 용기의 무광 마감이 대비되게.",
+      atmosphere: "섬세하고 깨끗한 느낌.",
+      rendering: "실사 매크로 사진, 미세 질감 선명.",
+      preserve: ["제품 색상과 입구 모양"],
+      output: "정사각, 배경 단색.",
+    }),
   },
   {
     shotType: "사용 장면",
     aspect: "landscape",
-    concept: "아침 욕실 선반 위, 손이 제품을 집어 드는 생활 장면.",
-    gpt: "Lifestyle scene in a bright bathroom in the morning, a hand reaching for the product on a wooden shelf, natural window light, cozy and fresh mood.",
-    drop: "밝은 아침 욕실, 나무 선반 위 제품을 손으로 집어 드는 생활 장면. 자연광, 산뜻한 분위기.",
+    concept: "아침 욕실 선반 위, 손이 제품을 집어 드는 생활 장면. (데모)",
+    brief: brief({
+      purpose: "일상에서 쓰는 모습을 보여 줘 사용 상황을 떠올리게 한다.",
+      concept: "감성 라이프스타일, 자연광.",
+      subject: "나무 선반 위 제품과, 화면 오른쪽에서 들어오는 30대 여성의 오른손.",
+      action: "오른손 엄지와 검지로 제품 몸통을 가볍게 집어 들어 올리는 순간. 손가락 모양은 용기에 맞게 자연스럽게.",
+      environment: "밝은 아침 욕실. 전경은 나무 선반, 중경은 흰 타일 벽, 후경은 창으로 들어오는 빛이 흐리게.",
+      composition: "제품은 가로 40% 지점, 손은 오른쪽에서 진입. 왼쪽 위 여백.",
+      camera: "선반 높이에서 약간 위, 50mm 표준 표현, f/4로 제품과 손에 초점.",
+      lighting: "왼쪽 창에서 들어오는 부드러운 자연광, 선반 위 옅은 그림자.",
+      color: "화이트·우드·제품 색 중심, 산뜻한 중간 색온도.",
+      material: "나무 결, 타일 줄눈, 피부의 자연스러운 질감.",
+      atmosphere: "산뜻하고 바쁜 아침의 여유.",
+      rendering: "실사 라이프스타일 사진, 과한 피부 보정 없이 자연스럽게.",
+      preserve: ["제품 형태·색상·라벨"],
+      exclude: [...DEMO_EXCLUDE, "비정상적인 손가락"],
+      output: "가로, 손과 제품이 잘리지 않게.",
+    }),
   },
   {
     shotType: "이미지 없음",
     aspect: "square",
     concept: "표와 텍스트 위주 섹션이라 이미지를 넣지 않습니다.",
-    gpt: "",
-    drop: "",
+    brief: emptyBrief(),
   },
 ];
 
@@ -137,13 +181,16 @@ export function demoImagePlan(plan: EditablePlan, hasReference: boolean): Record
   return Object.fromEntries(
     plan.sections.map((s, i) => {
       const shot = DEMO_SHOTS[i % DEMO_SHOTS.length];
+      const prompt = shot.shotType === "이미지 없음" ? "" : briefToPrompt(shot.brief, shot.aspect);
       return [
         s.id,
         {
           shotType: shot.shotType,
           concept: shot.concept,
-          gptPrompt: shot.gpt,
-          dropshotPrompt: shot.drop,
+          brief: shot.brief,
+          assumptions: shot.shotType === "이미지 없음" ? [] : ["판매자가 배경을 정하지 않아 밝은 웜톤으로 정함 (데모)"],
+          gptPrompt: prompt,
+          dropshotPrompt: prompt,
           useReference: hasReference && shot.shotType !== "이미지 없음",
           aspect: shot.aspect,
         },
