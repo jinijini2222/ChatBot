@@ -22,6 +22,10 @@ interface ImagePlanRequest {
   channel: string;
   /** 제품 사진이 첨부되어 있는지 (참조 생성 가능 여부) */
   hasReference: boolean;
+  /** 이 섹션 하나만 다시 설계 */
+  sectionId?: string;
+  /** 다시 설계할 때 판매자 요청 (예: "더 따뜻하게") */
+  instruction?: string;
 }
 
 export async function POST(request: Request) {
@@ -31,8 +35,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "기획안의 섹션이 없습니다." }, { status: 400 });
   }
 
+  const target = body.sectionId ? plan.sections.find((s) => s.id === body.sectionId) : undefined;
+  if (body.sectionId && !target) return NextResponse.json({ error: "섹션을 찾을 수 없습니다." }, { status: 400 });
+  const instruction = (body.instruction ?? "").trim().slice(0, 300);
+
   if (!hasClaudeKey()) {
-    return NextResponse.json({ images: demoImagePlan(plan, body.hasReference) });
+    const all = demoImagePlan(plan, body.hasReference);
+    if (!target) return NextResponse.json({ images: all });
+    // 데모: 요청을 가정 맨 앞에 적어 다시 만든 티를 냄
+    const one = all[target.id];
+    return NextResponse.json({
+      images: {
+        [target.id]: {
+          ...one,
+          concept: `${one.concept.replace(/ \(데모\)$/, "")} (다시 만든 데모)`,
+          assumptions: [instruction ? `요청 반영: ${instruction} (데모)` : "다시 설계 (데모)", ...(one.assumptions ?? [])],
+        },
+      },
+    });
   }
 
   const guide = await loadEffectiveGuide(body.guideId);
@@ -44,7 +64,15 @@ export async function POST(request: Request) {
       target: plan.target,
       tone: plan.tone,
       productDNA: plan.productDNA ?? "(제품 사진 없음 — 제품 형태·색·로고 세부를 지어내지 말 것)",
-      sections: plan.sections.map((s) => ({ id: s.id, name: s.name, goal: s.goal, keyMessage: s.keyMessage, copy: s.copy })),
+      sections: plan.sections.map((s) => ({
+        id: s.id,
+        name: s.name,
+        goal: s.goal,
+        keyMessage: s.keyMessage,
+        copy: s.copy,
+        // 한 섹션만 다시 만들 때: 다른 섹션 연출과 겹치지 않고 톤을 맞추도록
+        ...(target && s.image ? { currentImage: { shotType: s.image.shotType, concept: s.image.concept } } : {}),
+      })),
     },
     null,
     2,
@@ -66,7 +94,13 @@ export async function POST(request: Request) {
       messages: [
         {
           role: "user",
-          content: `<기획안>\n${material}\n</기획안>\n\n${guideBlock ? `${guideBlock}\n\n` : ""}제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n모든 섹션(${plan.sections.length}개)의 이미지를 15단계 brief로 설계하세요. sectionId에는 각 섹션의 id를 그대로 넣으세요.`,
+          content: `<기획안>\n${material}\n</기획안>\n\n${guideBlock ? `${guideBlock}\n\n` : ""}제품 사진 첨부: ${body.hasReference ? "있음" : "없음 (useReference는 모두 false)"}\n\n${
+            target
+              ? `"${target.name}" 섹션(id: ${target.id}) 하나만 이미지를 15단계 brief로 다시 설계하세요. items에는 이 섹션 1개만 넣으세요.
+- 다른 섹션의 currentImage와 장면·앵글이 겹치지 않게 하고, 페이지 전체 색감·조명 톤은 맞추세요.
+- 지금 연출(currentImage)과는 다른 방향으로 더 완성도 높게 설계하세요.${instruction ? `\n- 판매자 요청(가장 우선, 원칙에 어긋나면 그 부분만 빼고 assumptions에 적기): ${instruction}` : ""}`
+              : `모든 섹션(${plan.sections.length}개)의 이미지를 15단계 brief로 설계하세요.`
+          } sectionId에는 섹션의 id를 그대로 넣으세요.`,
         },
       ],
     });
@@ -74,7 +108,7 @@ export async function POST(request: Request) {
 
     const out = res.parsed_output.items;
     const images: Record<string, SectionImage> = {};
-    plan.sections.forEach((s, i) => {
+    (target ? [target] : plan.sections).forEach((s, i) => {
       const found = out.find((x) => x.sectionId === s.id) ?? out[i];
       if (found) {
         const { sectionId: _id, ...image } = found;

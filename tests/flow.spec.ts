@@ -103,3 +103,31 @@ test("이미지 프롬프트: 15단계 설계 보기 · 칸을 고치면 최종 
   await page.getByLabel("비율").first().selectOption("square");
   await expect(final).toHaveValue(/정사각 1:1/);
 });
+
+test("섹션별 프롬프트 다시 만들기: 그 섹션만 · 요청 반영 · 만든 이미지는 그대로", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder(/제품에 대해 알려주세요/).fill("테스트 제품");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("입력 중…")).toHaveCount(0);
+  await page.getByRole("button", { name: /기획안 만들기/ }).click();
+  await expect(page.getByText("섹션 구성안")).toBeVisible();
+  await openTab(page, "이미지", page.getByRole("button", { name: /이미지 기획하기/ }));
+  await page.getByRole("button", { name: /이미지 기획하기/ }).click();
+
+  // 첫 섹션 이미지를 먼저 만들어 둠
+  await page.getByRole("button", { name: "✨ GPT Image로 생성" }).first().click();
+  await expect(page.getByRole("button", { name: "↻ GPT Image로 다시 생성" }).first()).toBeVisible({ timeout: 30_000 });
+
+  const concepts = page.getByLabel("연출 설명");
+  const second = await concepts.nth(1).inputValue();
+  await page.getByRole("button", { name: "↻ 프롬프트 다시 만들기" }).first().click();
+  await page.getByLabel("프롬프트 요청").fill("더 따뜻한 오후 햇살");
+  await page.getByRole("button", { name: "다시 만들기", exact: true }).click();
+
+  await expect(concepts.first()).toHaveValue(/다시 만든 데모/);
+  await expect(concepts.nth(1)).toHaveValue(second);
+  // 만든 이미지는 그대로
+  await expect(page.getByRole("button", { name: "↻ GPT Image로 다시 생성" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "프롬프트 설계 보기" }).first().click();
+  await expect(page.locator("[data-assumptions]").first()).toContainText("요청 반영: 더 따뜻한 오후 햇살");
+});
